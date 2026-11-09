@@ -128,6 +128,13 @@ public class ProxyServer {
     server.listen(port, host, ar -> completionHandler.handle(ar.mapEmpty()));
   }
 
+  /**
+   * @return the port the proxy is bound to, useful when it has been bound to an ephemeral port
+   */
+  public int actualPort() {
+    return server.actualPort();
+  }
+
   private void handle(NetSocket clientSocket) {
     clientSocket.pause();
     client.connect(port, host, ar -> {

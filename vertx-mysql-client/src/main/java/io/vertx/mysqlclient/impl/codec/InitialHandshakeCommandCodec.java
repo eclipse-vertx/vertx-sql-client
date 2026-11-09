@@ -25,8 +25,6 @@ import io.vertx.mysqlclient.impl.MySQLDatabaseMetadata;
 import io.vertx.mysqlclient.impl.command.InitialHandshakeCommand;
 import io.vertx.mysqlclient.impl.protocol.CapabilitiesFlag;
 import io.vertx.mysqlclient.impl.util.BufferUtils;
-import io.vertx.mysqlclient.impl.util.CachingSha2Authenticator;
-import io.vertx.mysqlclient.impl.util.Native41Authenticator;
 import io.vertx.sqlclient.impl.Connection;
 import io.vertx.sqlclient.impl.command.CommandResponse;
 
@@ -117,6 +115,9 @@ class InitialHandshakeCommandCodec extends AuthenticationCommandBaseCodec<Connec
     payload.readBytes(authPluginData, AUTH_PLUGIN_DATA_PART1_LENGTH, Math.max(NONCE_LENGTH - AUTH_PLUGIN_DATA_PART1_LENGTH, lenOfAuthPluginData - 9));
     payload.readByte(); // reserved byte
 
+    // the server keeps using this nonce for the lifetime of the connection, e.g. for COM_CHANGE_USER
+    encoder.authPluginData = authPluginData;
+
     // we assume the server supports auth plugin
     final String serverAuthPluginName = BufferUtils.readNullTerminatedString(payload, StandardCharsets.UTF_8);
 
@@ -189,22 +190,13 @@ class InitialHandshakeCommandCodec extends AuthenticationCommandBaseCodec<Connec
     String pluginName = BufferUtils.readNullTerminatedString(payload, StandardCharsets.UTF_8);
     byte[] nonce = new byte[NONCE_LENGTH];
     payload.readBytes(nonce);
-    switch (pluginName) {
-      case "mysql_native_password":
-        sendBytesAsPacket(Native41Authenticator.encode(password.getBytes(StandardCharsets.UTF_8), nonce));
-        break;
-      case "caching_sha2_password":
-        sendBytesAsPacket(CachingSha2Authenticator.encode(password.getBytes(StandardCharsets.UTF_8), nonce));
-        break;
-      case "mysql_clear_password":
-        ByteBuf buffer = encoder.chctx.alloc().buffer();
-        BufferUtils.writeNullTerminatedString(buffer, password, StandardCharsets.UTF_8);
-        sendNonSplitPacket(buffer);
-        break;
-      default:
-        encoder.fireCommandResponse(CommandResponse.failure(new UnsupportedOperationException("Unsupported authentication method: " + pluginName)));
-        return;
+    byte[] authResponse = encodeAuthResponse(pluginName, password, nonce);
+    if (authResponse == null) {
+      encoder.fireCommandResponse(CommandResponse.failure(new UnsupportedOperationException("Unsupported authentication method: " + pluginName)));
+      return;
     }
+    encoder.authPluginName = pluginName;
+    sendBytesAsPacket(authResponse);
   }
 
   private void sendSslRequest() {
@@ -240,25 +232,11 @@ class InitialHandshakeCommandCodec extends AuthenticationCommandBaseCodec<Connec
     if (password.isEmpty()) {
       packet.writeByte(0);
     } else {
-      byte[] authResponse;
-      switch (authMethod) {
-        case "mysql_native_password":
-          authResponse = Native41Authenticator.encode(password.getBytes(StandardCharsets.UTF_8), nonce);
-          break;
-        case "caching_sha2_password":
-          authResponse = CachingSha2Authenticator.encode(password.getBytes(StandardCharsets.UTF_8), nonce);
-          break;
-        case "mysql_clear_password":
-          ByteBuf buffer = encoder.chctx.alloc().heapBuffer();
-          BufferUtils.writeNullTerminatedString(buffer, password, StandardCharsets.UTF_8);
-          authResponse = new byte[buffer.readableBytes()];
-          buffer.readBytes(authResponse);
-          break;
-        default:
-          LOGGER.warn("Unknown authentication method: " + authMethod + ", the client will try to use mysql_native_password instead.");
-          authMethod = "mysql_native_password";
-          authResponse = Native41Authenticator.encode(password.getBytes(StandardCharsets.UTF_8), nonce);
-          break;
+      byte[] authResponse = encodeAuthResponse(authMethod, password, nonce);
+      if (authResponse == null) {
+        LOGGER.warn("Unknown authentication method: " + authMethod + ", the client will try to use mysql_native_password instead.");
+        authMethod = "mysql_native_password";
+        authResponse = encodeAuthResponse(authMethod, password, nonce);
       }
       if ((clientCapabilitiesFlags & CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA) != 0) {
         BufferUtils.writeLengthEncodedInteger(packet, authResponse.length);
@@ -273,6 +251,7 @@ class InitialHandshakeCommandCodec extends AuthenticationCommandBaseCodec<Connec
     if ((clientCapabilitiesFlags & CLIENT_CONNECT_WITH_DB) != 0) {
       BufferUtils.writeNullTerminatedString(packet, database, StandardCharsets.UTF_8);
     }
+    encoder.authPluginName = authMethod;
     if ((clientCapabilitiesFlags & CLIENT_PLUGIN_AUTH) != 0) {
       BufferUtils.writeNullTerminatedString(packet, authMethod, StandardCharsets.UTF_8);
     }

@@ -31,6 +31,15 @@ class MySQLEncoder extends ChannelOutboundHandlerAdapter {
   int clientCapabilitiesFlag;
   Charset encodingCharset;
   MySQLSocketConnection socketConnection;
+  /**
+   * The nonce (scramble) sent by the server in the initial handshake packet, the server keeps using it
+   * for the lifetime of the connection, e.g. to authenticate a {@code COM_CHANGE_USER} command.
+   */
+  byte[] authPluginData;
+  /**
+   * The name of the authentication plugin used to authenticate the connection.
+   */
+  String authPluginName;
 
   MySQLEncoder(MySQLCodec codec, MySQLSocketConnection mySQLSocketConnection) {
     this.codec = codec;

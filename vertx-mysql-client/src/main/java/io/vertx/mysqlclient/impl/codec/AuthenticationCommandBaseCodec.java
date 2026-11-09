@@ -15,6 +15,8 @@ import io.netty.buffer.ByteBuf;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.mysqlclient.impl.command.AuthenticationCommandBase;
 import io.vertx.mysqlclient.impl.util.BufferUtils;
+import io.vertx.mysqlclient.impl.util.CachingSha2Authenticator;
+import io.vertx.mysqlclient.impl.util.Native41Authenticator;
 import io.vertx.mysqlclient.impl.util.RsaPublicKeyEncryptor;
 import io.vertx.sqlclient.impl.command.CommandResponse;
 
@@ -37,6 +39,26 @@ abstract class AuthenticationCommandBaseCodec<R, C extends AuthenticationCommand
 
   AuthenticationCommandBaseCodec(C cmd) {
     super(cmd);
+  }
+
+  /**
+   * Scrambles the {@code password} with the {@code nonce} as specified by the authentication plugin.
+   *
+   * @return the authentication response, or {@code null} if the plugin is not supported
+   */
+  protected static byte[] encodeAuthResponse(String authPluginName, String password, byte[] nonce) {
+    byte[] passwordBytes = password.getBytes(StandardCharsets.UTF_8);
+    switch (authPluginName) {
+      case "mysql_native_password":
+        return Native41Authenticator.encode(passwordBytes, nonce);
+      case "caching_sha2_password":
+        return CachingSha2Authenticator.encode(passwordBytes, nonce);
+      case "mysql_clear_password":
+        // the password is sent as a null terminated string, the connection is expected to be secure
+        return Arrays.copyOf(passwordBytes, passwordBytes.length + 1);
+      default:
+        return null;
+    }
   }
 
   protected final void handleAuthMoreData(byte[] password, ByteBuf payload) {

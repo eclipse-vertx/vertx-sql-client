@@ -12,21 +12,25 @@
 package io.vertx.mysqlclient.impl.codec;
 
 import io.netty.buffer.ByteBuf;
+import io.vertx.core.impl.logging.Logger;
+import io.vertx.core.impl.logging.LoggerFactory;
 import io.vertx.mysqlclient.impl.MySQLCollation;
 import io.vertx.mysqlclient.impl.command.ChangeUserCommand;
 import io.vertx.mysqlclient.impl.protocol.CommandType;
 import io.vertx.mysqlclient.impl.util.BufferUtils;
-import io.vertx.mysqlclient.impl.util.CachingSha2Authenticator;
-import io.vertx.mysqlclient.impl.util.Native41Authenticator;
 import io.vertx.sqlclient.impl.command.CommandResponse;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 
 import static io.vertx.mysqlclient.impl.protocol.CapabilitiesFlag.*;
-import static io.vertx.mysqlclient.impl.protocol.Packets.*;
+import static io.vertx.mysqlclient.impl.protocol.Packets.ERROR_PACKET_HEADER;
+import static io.vertx.mysqlclient.impl.protocol.Packets.OK_PACKET_HEADER;
 
 class ChangeUserCommandCodec extends AuthenticationCommandBaseCodec<Void, ChangeUserCommand> {
+
+  private static final Logger LOGGER = LoggerFactory.getLogger(ChangeUserCommandCodec.class);
+
   ChangeUserCommandCodec(ChangeUserCommand cmd) {
     super(cmd);
   }
@@ -34,6 +38,8 @@ class ChangeUserCommandCodec extends AuthenticationCommandBaseCodec<Void, Change
   @Override
   void encode(MySQLEncoder encoder) {
     super.encode(encoder);
+    // the server keeps using the nonce sent in the initial handshake to authenticate this command
+    this.authPluginData = encoder.authPluginData;
     sendChangeUserCommand();
   }
 
@@ -62,22 +68,12 @@ class ChangeUserCommandCodec extends AuthenticationCommandBaseCodec<Void, Change
     String pluginName = BufferUtils.readNullTerminatedString(payload, StandardCharsets.UTF_8);
     authPluginData = new byte[NONCE_LENGTH];
     payload.readBytes(authPluginData);
-    switch (pluginName) {
-      case "mysql_native_password":
-        sendBytesAsPacket(Native41Authenticator.encode(password.getBytes(StandardCharsets.UTF_8), authPluginData));
-        break;
-      case "caching_sha2_password":
-        sendBytesAsPacket(CachingSha2Authenticator.encode(password.getBytes(StandardCharsets.UTF_8), authPluginData));
-        break;
-      case "mysql_clear_password":
-        ByteBuf buffer = encoder.chctx.alloc().buffer();
-        BufferUtils.writeNullTerminatedString(buffer, password, StandardCharsets.UTF_8);
-        sendNonSplitPacket(buffer);
-        break;
-      default:
-        encoder.fireCommandResponse(CommandResponse.failure(new UnsupportedOperationException("Unsupported authentication method: " + pluginName)));
-        return;
+    byte[] authResponse = encodeAuthResponse(pluginName, password, authPluginData);
+    if (authResponse == null) {
+      encoder.fireCommandResponse(CommandResponse.failure(new UnsupportedOperationException("Unsupported authentication method: " + pluginName)));
+      return;
     }
+    sendBytesAsPacket(authResponse);
   }
 
   private void sendChangeUserCommand() {
@@ -91,11 +87,23 @@ class ChangeUserCommandCodec extends AuthenticationCommandBaseCodec<Void, Change
     packet.writeByte(CommandType.COM_CHANGE_USER);
     BufferUtils.writeNullTerminatedString(packet, cmd.username(), StandardCharsets.UTF_8);
     String password = cmd.password();
+    String authPluginName = encoder.authPluginName != null ? encoder.authPluginName : "mysql_native_password";
     if (password.isEmpty()) {
       packet.writeByte(0);
     } else {
-      packet.writeByte(password.length());
-      packet.writeCharSequence(password, StandardCharsets.UTF_8);
+      // the password must never be sent in clear text, it is scrambled with the nonce of the initial handshake
+      byte[] authResponse = encodeAuthResponse(authPluginName, password, authPluginData);
+      if (authResponse == null) {
+        LOGGER.warn("Unknown authentication method: " + authPluginName + ", the client will try to use mysql_native_password instead.");
+        authPluginName = "mysql_native_password";
+        authResponse = encodeAuthResponse(authPluginName, password, authPluginData);
+      }
+      if ((encoder.clientCapabilitiesFlag & CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA) != 0) {
+        BufferUtils.writeLengthEncodedInteger(packet, authResponse.length);
+      } else {
+        packet.writeByte(authResponse.length);
+      }
+      packet.writeBytes(authResponse);
     }
     BufferUtils.writeNullTerminatedString(packet, cmd.database(), StandardCharsets.UTF_8);
     MySQLCollation collation = cmd.collation();
@@ -103,7 +111,7 @@ class ChangeUserCommandCodec extends AuthenticationCommandBaseCodec<Void, Change
     packet.writeShortLE(collationId);
 
     if ((encoder.clientCapabilitiesFlag & CLIENT_PLUGIN_AUTH) != 0) {
-      BufferUtils.writeNullTerminatedString(packet, "mysql_native_password", StandardCharsets.UTF_8);
+      BufferUtils.writeNullTerminatedString(packet, authPluginName, StandardCharsets.UTF_8);
     }
     if ((encoder.clientCapabilitiesFlag & CLIENT_CONNECT_ATTRS) != 0) {
       Map<String, String> clientConnectionAttributes = cmd.connectionAttributes();
