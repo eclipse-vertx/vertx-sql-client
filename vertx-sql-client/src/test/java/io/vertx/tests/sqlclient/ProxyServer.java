@@ -128,6 +128,9 @@ public class ProxyServer {
     server.listen(port, host).onComplete(ar -> completionHandler.handle(ar.mapEmpty()));
   }
 
+  /**
+   * @return the port the proxy is bound to, useful when it has been bound to an ephemeral port
+   */
   public int actualPort() {
     return server.actualPort();
   }
