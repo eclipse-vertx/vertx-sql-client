@@ -15,6 +15,14 @@ GRANT ALL ON emptyschema.* TO 'superuser'@'%' WITH GRANT OPTION;
 GRANT PROCESS ON *.* TO 'mysql'@'%';
 FLUSH PRIVILEGES;
 
+# testing change user with a non ascii password
+CREATE
+USER 'unicodeuser'@'%' IDENTIFIED BY 'pàsswörd';
+GRANT ALL
+ON emptyschema.* TO 'unicodeuser'@'%' WITH GRANT OPTION;
+FLUSH
+PRIVILEGES;
+
 # testing empty password
 CREATE USER 'emptypassuser'@'%' IDENTIFIED BY '';
 GRANT ALL ON emptyschema.* TO 'emptypassuser'@'%' WITH GRANT OPTION;
