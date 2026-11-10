@@ -32,6 +32,11 @@ public class MySQLConnectOptionsConverter {
             obj.setUseAffectedRows((Boolean)member.getValue());
           }
           break;
+        case "localInfileDirectory":
+          if (member.getValue() instanceof String) {
+            obj.setLocalInfileDirectory((String)member.getValue());
+          }
+          break;
         case "sslMode":
           if (member.getValue() instanceof String) {
             obj.setSslMode(io.vertx.mysqlclient.SslMode.valueOf((String)member.getValue()));
@@ -81,6 +86,9 @@ public class MySQLConnectOptionsConverter {
       json.put("characterEncoding", obj.getCharacterEncoding());
     }
     json.put("useAffectedRows", obj.isUseAffectedRows());
+    if (obj.getLocalInfileDirectory() != null) {
+      json.put("localInfileDirectory", obj.getLocalInfileDirectory());
+    }
     if (obj.getSslMode() != null) {
       json.put("sslMode", obj.getSslMode().name());
     }
