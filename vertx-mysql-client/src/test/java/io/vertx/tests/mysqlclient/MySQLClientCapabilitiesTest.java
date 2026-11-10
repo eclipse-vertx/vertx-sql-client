@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011-2019 Contributors to the Eclipse Foundation
+ * Copyright (c) 2011-2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -16,6 +16,7 @@ import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.mysqlclient.MySQLConnectOptions;
 import io.vertx.mysqlclient.MySQLConnection;
+import io.vertx.mysqlclient.MySQLException;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Test;
@@ -52,6 +53,22 @@ public class MySQLClientCapabilitiesTest extends MySQLTestBase {
   @Test
   public void testAffectedRowsDisabledClientCapability(TestContext ctx) {
     testAffectedRowsClientCapability(ctx, false, 1);
+  }
+
+  @Test
+  public void testLocalFilesDisabledClientCapability(TestContext ctx) {
+    MySQLConnection.connect(vertx, options).onComplete(ctx.asyncAssertSuccess(conn -> {
+      conn
+        .query("LOAD DATA LOCAL INFILE '/etc/passwd' INTO TABLE localinfile;")
+        .execute()
+        .onComplete(ctx.asyncAssertFailure(err -> {
+          ctx.assertTrue(err instanceof MySQLException, "Expected a server error but got: " + err);
+          int errorCode = ((MySQLException) err).getErrorCode();
+          ctx.assertTrue(errorCode == 3948 || errorCode == 1148 || errorCode == 4166,
+            "Expected the server to reject LOAD DATA LOCAL INFILE but got: " + err.getMessage());
+          conn.close();
+        }));
+    }));
   }
 
   private void testAffectedRowsClientCapability(TestContext ctx, boolean useAffectedRows, int expectedRowCount) {

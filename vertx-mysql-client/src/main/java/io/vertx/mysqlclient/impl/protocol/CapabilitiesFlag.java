@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011-2019 Contributors to the Eclipse Foundation
+ * Copyright (c) 2011-2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -57,16 +57,21 @@ public final class CapabilitiesFlag {
   @Deprecated
   public static final int CLIENT_VERIFY_SERVER_CERT = 0x40000000;
 
-  public static final int CLIENT_SUPPORTED_CAPABILITIES_FLAGS = (CLIENT_PLUGIN_AUTH
-    | CLIENT_LONG_PASSWORD
-    | CLIENT_LONG_FLAG
-    | CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA
-    | CLIENT_SECURE_CONNECTION
-    | CLIENT_PROTOCOL_41
-    | CLIENT_TRANSACTIONS
-    | CLIENT_MULTI_STATEMENTS
-    | CLIENT_MULTI_RESULTS
-    | CLIENT_PS_MULTI_RESULTS
-//    | CLIENT_SESSION_TRACK disable this it's not really used for now
-    | CLIENT_LOCAL_FILES);
+  /*
+    CLIENT_LOCAL_FILES is deliberately not part of this set: it lets the server ask the client to send
+    the content of an arbitrary local file. It is added per connection only when
+    MySQLConnectOptions#setLocalInfileDirectory has been configured.
+   */
+  public static final int CLIENT_SUPPORTED_CAPABILITIES_FLAGS = (
+    CLIENT_PLUGIN_AUTH
+      | CLIENT_LONG_PASSWORD
+      | CLIENT_LONG_FLAG
+      | CLIENT_PLUGIN_AUTH_LENENC_CLIENT_DATA
+      | CLIENT_SECURE_CONNECTION
+      | CLIENT_PROTOCOL_41
+      | CLIENT_TRANSACTIONS
+      | CLIENT_MULTI_STATEMENTS
+      | CLIENT_MULTI_RESULTS
+      | CLIENT_PS_MULTI_RESULTS
+  );
 }

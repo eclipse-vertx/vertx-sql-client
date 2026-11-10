@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011-2021 Contributors to the Eclipse Foundation
+ * Copyright (c) 2011-2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -176,6 +176,9 @@ public class MySQLConnectionUriParser {
             break;
           case "useaffectedrows":
             configuration.put("useAffectedRows", Boolean.parseBoolean(value));
+            break;
+          case "localinfiledirectory":
+            configuration.put("localInfileDirectory", value);
             break;
           default:
             properties.put(key, value);

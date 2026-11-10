@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011-2019 Contributors to the Eclipse Foundation
+ * Copyright (c) 2011-2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -32,6 +32,9 @@ abstract class ExtendedQueryMySQLCommandBase<R, C extends ExtendedQueryCommand<R
 
   @Override
   protected void handleInitPacket(ByteBuf payload) {
+    if (handleLocalInfileRefusal()) {
+      return;
+    }
     // may receive ERR_Packet, OK_Packet, Binary Protocol Resultset
     int firstByte = payload.getUnsignedByte(payload.readerIndex());
     if (firstByte == OK_PACKET_HEADER) {
@@ -40,6 +43,9 @@ abstract class ExtendedQueryMySQLCommandBase<R, C extends ExtendedQueryCommand<R
     } else if (firstByte == ERROR_PACKET_HEADER) {
       closePreparedStatement();
       handleErrorPacketPayload(payload);
+    } else if (firstByte == LOCAL_INFILE_PACKET_HEADER) {
+      refuseLocalInfile(new UnsupportedOperationException("The server requested a local file but LOCAL INFILE is not supported for prepared statements"));
+      closePreparedStatement();
     } else {
       handleResultsetColumnCountPacketBody(payload);
     }

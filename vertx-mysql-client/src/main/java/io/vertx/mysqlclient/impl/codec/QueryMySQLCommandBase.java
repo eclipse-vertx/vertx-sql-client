@@ -1,18 +1,12 @@
 /*
- * Copyright (C) 2017 Julien Viet
+ * Copyright (c) 2011-2026 Contributors to the Eclipse Foundation
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0, or the Apache License, Version 2.0
+ * which is available at https://www.apache.org/licenses/LICENSE-2.0.
  *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- *
+ * SPDX-License-Identifier: EPL-2.0 OR Apache-2.0
  */
 package io.vertx.mysqlclient.impl.codec;
 
@@ -41,6 +35,7 @@ abstract class QueryMySQLCommandBase<T, C extends QueryCommandBase<T>> extends M
   protected ColumnDefinition[] columnDefinitions;
   protected RowResultDecoder<?, T> decoder;
   private int currentColumn;
+  private Throwable localInfileFailure;
 
   QueryMySQLCommandBase(C cmd, DataFormat format) {
     super(cmd);
@@ -193,6 +188,49 @@ abstract class QueryMySQLCommandBase<T, C extends QueryCommandBase<T>> extends M
       return -1;
     }
     return (int) columnCount;
+  }
+
+  /**
+   * Refuse a {@code LOCAL INFILE} request from the server.
+   *
+   * <p>The zero-length packet that terminates a local file transfer is sent so that the connection stays
+   * usable, and the failure is recorded so that the next packet from the server completes the command with
+   * {@code cause} instead of whatever the server replies. The server sees an empty load and answers with an
+   * OK packet rather than an error, so the command must not be completed from here.
+   *
+   * @param cause the reason the request was refused
+   */
+  protected final void refuseLocalInfile(Throwable cause) {
+    localInfileFailure = cause;
+    sendEmptyPacket();
+  }
+
+  /**
+   * Complete the command with a previously recorded {@code LOCAL INFILE} refusal, if any.
+   *
+   * <p>Must be called at the very beginning of {@code handleInitPacket}, before the packet is dispatched on
+   * its first byte.
+   *
+   * @return {@code true} when the command has been completed and the packet must not be decoded
+   */
+  protected final boolean handleLocalInfileRefusal() {
+    if (localInfileFailure != null) {
+      encoder.fireCommandResponse(CommandResponse.failure(localInfileFailure));
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Send the zero-length packet that tells the server a local file transfer is over.
+   */
+  protected final void sendEmptyPacket() {
+    ByteBuf packet = allocateBuffer(4);
+    // encode packet header
+    packet.writeMediumLE(0);
+    packet.writeByte(sequenceId);
+
+    sendNonSplitPacket(packet);
   }
 
   private void resetIntermediaryResult() {
