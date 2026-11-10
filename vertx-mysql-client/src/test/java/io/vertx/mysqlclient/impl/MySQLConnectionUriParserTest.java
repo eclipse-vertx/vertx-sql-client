@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011-2020 Contributors to the Eclipse Foundation
+ * Copyright (c) 2011-2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -161,6 +161,31 @@ public class MySQLConnectionUriParserTest {
     expectedParsedResult = new JsonObject()
       .put("host", "localhost")
       .put("user", "other");
+
+    assertEquals(expectedParsedResult, actualParsedResult);
+  }
+
+  @Test
+  public void testParsingLocalInfileDirectory() {
+    // The key must land as a first class configuration entry, not in the "properties" sub-object
+    uri = "mysql://localhost?localInfileDirectory=/var/lib/import";
+    actualParsedResult = parse(uri);
+
+    expectedParsedResult = new JsonObject()
+            .put("host", "localhost")
+            .put("localInfileDirectory", "/var/lib/import");
+
+    assertEquals(expectedParsedResult, actualParsedResult);
+  }
+
+  @Test
+  public void testParsingUrlEncodedLocalInfileDirectory() {
+    uri = "mysql://localhost?localInfileDirectory=%2Fvar%2Flib%2Fmy%20imports";
+    actualParsedResult = parse(uri);
+
+    expectedParsedResult = new JsonObject()
+            .put("host", "localhost")
+            .put("localInfileDirectory", "/var/lib/my imports");
 
     assertEquals(expectedParsedResult, actualParsedResult);
   }

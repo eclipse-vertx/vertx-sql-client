@@ -1,18 +1,12 @@
 /*
- * Copyright (C) 2017 Julien Viet
+ * Copyright (c) 2011-2026 Contributors to the Eclipse Foundation
  *
- * Licensed under the Apache License, Version 2.0 (the "License");
- * you may not use this file except in compliance with the License.
- * You may obtain a copy of the License at
+ * This program and the accompanying materials are made available under the
+ * terms of the Eclipse Public License 2.0 which is available at
+ * http://www.eclipse.org/legal/epl-2.0, or the Apache License, Version 2.0
+ * which is available at https://www.apache.org/licenses/LICENSE-2.0.
  *
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * Unless required by applicable law or agreed to in writing, software
- * distributed under the License is distributed on an "AS IS" BASIS,
- * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
- * See the License for the specific language governing permissions and
- * limitations under the License.
- *
+ * SPDX-License-Identifier: EPL-2.0 OR Apache-2.0
  */
 package io.vertx.mysqlclient.impl.codec;
 
@@ -20,10 +14,13 @@ import io.netty.buffer.ByteBuf;
 import io.vertx.core.Future;
 import io.vertx.mysqlclient.impl.datatype.DataFormat;
 import io.vertx.mysqlclient.impl.protocol.CommandType;
+import io.vertx.mysqlclient.impl.util.LocalInfileResolver;
+import io.vertx.sqlclient.impl.command.CommandResponse;
 import io.vertx.sqlclient.impl.command.SimpleQueryCommand;
 
-import java.io.File;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Supplier;
@@ -44,6 +41,11 @@ class SimpleQueryCommandCodec<T> extends QueryCommandBaseCodec<T, SimpleQueryCom
 
   @Override
   protected void handleInitPacket(ByteBuf payload) {
+    // A refused LOCAL INFILE request makes the server see an empty load, which it answers with an OK packet,
+    // so this must be checked before dispatching on the first byte or the query would report success
+    if (handleLocalInfileRefusal()) {
+      return;
+    }
     // may receive ERR_Packet, OK_Packet, LOCAL INFILE Request, Text Resultset
     int firstByte = payload.getUnsignedByte(payload.readerIndex());
     if (firstByte == OK_PACKET_HEADER) {
@@ -51,7 +53,7 @@ class SimpleQueryCommandCodec<T> extends QueryCommandBaseCodec<T, SimpleQueryCom
       handleSingleResultsetDecodingCompleted(okPacket.serverStatusFlags(), okPacket.affectedRows(), okPacket.lastInsertId());
     } else if (firstByte == ERROR_PACKET_HEADER) {
       handleErrorPacketPayload(payload);
-    } else if (firstByte == 0xFB) {
+    } else if (firstByte == LOCAL_INFILE_PACKET_HEADER) {
       handleLocalInfile(payload);
     } else {
       handleResultsetColumnCountPacketBody(payload);
@@ -79,27 +81,36 @@ class SimpleQueryCommandCodec<T> extends QueryCommandBaseCodec<T, SimpleQueryCom
   private void handleLocalInfile(ByteBuf payload) {
     payload.skipBytes(1);
     String filename = readRestOfPacketString(payload, StandardCharsets.UTF_8);
+
+    final Path file;
+    final long fileLength;
+    try {
+      file = LocalInfileResolver.resolve(encoder.socketConnection.localInfileDirectory(), filename);
+      fileLength = Files.size(file);
+    } catch (Exception e) {
+      refuseLocalInfile(e);
+      return;
+    }
+
     /*
       We will try to use zero-copy file transfer in order to gain better performance.
       File content needs to be wrapped in MySQL packets so we calculate the length of the file and then send a pre-calculated packet header with the content.
      */
-    File file = new File(filename);
-    long fileLength = file.length();
-
     List<Supplier<Future<Void>>> sendingFileInPacketContList = new ArrayList<>();
 
-    int offset = 0; // file write index
-    int remainingLen = (int) fileLength; // remaining file length
+    long offset = 0; // file write index
+    long remainingLen = fileLength; // remaining file length
 
     while (remainingLen >= PACKET_PAYLOAD_LENGTH_LIMIT) {
-      final int currentOffset = offset;
-      sendingFileInPacketContList.add(() -> sendFileInPacket(filename, currentOffset, PACKET_PAYLOAD_LENGTH_LIMIT));
+      final long currentOffset = offset;
+      sendingFileInPacketContList.add(() -> sendFileInPacket(file, currentOffset, PACKET_PAYLOAD_LENGTH_LIMIT));
       remainingLen -= PACKET_PAYLOAD_LENGTH_LIMIT;
       offset += PACKET_PAYLOAD_LENGTH_LIMIT;
     }
 
-    final int tailLength = remainingLen;
-    final int tailOffset = offset;
+    // the remainder is below the packet payload limit so it always fits in an int
+    final int tailLength = (int) remainingLen;
+    final long tailOffset = offset;
 
     Future<Void> cont = Future.succeededFuture();
 
@@ -110,29 +121,31 @@ class SimpleQueryCommandCodec<T> extends QueryCommandBaseCodec<T, SimpleQueryCom
 
     if (tailLength > 0) {
       // the last sliced packet being sent whose size is less than the packet limit
-      cont = cont.flatMap(v -> sendFileInPacket(filename, tailOffset, tailLength));
+      cont = cont.flatMap(v -> sendFileInPacket(file, tailOffset, tailLength));
     } else {
       // empty file or nothing else to send
     }
 
-    // an empty packet needs to be sent after the whole file is sent in MySQL packets
-    cont.onComplete(v -> sendEmptyPacket());
+    cont.onComplete(ar -> {
+      if (ar.succeeded()) {
+        // an empty packet needs to be sent after the whole file is sent in MySQL packets
+        sendEmptyPacket();
+      } else {
+        /*
+          A packet header announcing a payload that was not fully written has already been sent, so the
+          connection cannot be resynchronized and sending the terminator would only make it worse.
+         */
+        encoder.fireCommandResponse(CommandResponse.failure(ar.cause()));
+        encoder.chctx.close();
+      }
+    });
   }
 
-  private Future<Void> sendFileInPacket(String filename, int offset, int length) {
+  private Future<Void> sendFileInPacket(Path file, long offset, int length) {
     ByteBuf packetHeader = allocateBuffer(4);
     packetHeader.writeMediumLE(length);
     packetHeader.writeByte(sequenceId++);
     encoder.chctx.write(packetHeader, encoder.chctx.voidPromise());
-    return encoder.socketConnection.socket().sendFile(filename, offset, length);
-  }
-
-  private void sendEmptyPacket() {
-    ByteBuf packet = allocateBuffer(4);
-    // encode packet header
-    packet.writeMediumLE(0);
-    packet.writeByte(sequenceId);
-
-    sendNonSplitPacket(packet);
+    return encoder.socketConnection.socket().sendFile(file.toString(), offset, length);
   }
 }

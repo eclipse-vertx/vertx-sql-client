@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011-2020 Contributors to the Eclipse Foundation
+ * Copyright (c) 2011-2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -81,6 +81,9 @@ public class MySQLConnectionFactory extends ConnectionFactoryBase {
     }
     if (!options.isUseAffectedRows()) {
       capabilitiesFlags |= CLIENT_FOUND_ROWS;
+    }
+    if (options.getLocalInfileDirectory() != null) {
+      capabilitiesFlags |= CLIENT_LOCAL_FILES;
     }
     return capabilitiesFlags;
   }

@@ -244,8 +244,13 @@ public class MySQLQueryTest extends MySQLTestBase {
     }));
   }
 
+  private void allowLocalInfileFromTempDirectory() {
+    options.setLocalInfileDirectory(System.getProperty("java.io.tmpdir"));
+  }
+
   @Test
   public void testLocalInfileRequest(TestContext ctx) {
+    allowLocalInfileFromTempDirectory();
     FileSystem fileSystem = vertx.fileSystem();
     Buffer fileData = Buffer.buffer();
     for (int i = 0; i < 10000; i++) {
@@ -298,6 +303,7 @@ public class MySQLQueryTest extends MySQLTestBase {
 
   @Test
   public void testLocalInfileRequestEmptyFile(TestContext ctx) {
+    allowLocalInfileFromTempDirectory();
     FileSystem fileSystem = vertx.fileSystem();
     Buffer fileData = Buffer.buffer();
     fileSystem.createTempFile(null, null, ctx.asyncAssertSuccess(filename -> {
@@ -318,6 +324,7 @@ public class MySQLQueryTest extends MySQLTestBase {
 
   @Test
   public void testLocalInfileRequestInPackets(TestContext ctx) {
+    allowLocalInfileFromTempDirectory();
     FileSystem fileSystem = vertx.fileSystem();
     Buffer fileData = Buffer.buffer();
     for (int i = 0; i < 200000; i++) {
