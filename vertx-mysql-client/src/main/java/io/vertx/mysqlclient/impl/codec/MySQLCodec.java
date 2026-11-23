@@ -24,7 +24,6 @@ import io.vertx.sqlclient.impl.command.CommandBase;
 import io.vertx.sqlclient.impl.command.CommandResponse;
 
 import java.util.ArrayDeque;
-import java.util.Iterator;
 
 public class MySQLCodec extends CombinedChannelDuplexHandler<MySQLDecoder, MySQLEncoder> {
 
@@ -48,8 +47,16 @@ public class MySQLCodec extends CombinedChannelDuplexHandler<MySQLDecoder, MySQL
 
   @Override
   public void channelInactive(ChannelHandlerContext ctx) throws Exception {
-    clearInflightCommands(ClosedConnectionException.INSTANCE);
-    super.channelInactive(ctx);
+    if (failure == null) {
+      failure = ClosedConnectionException.INSTANCE;
+    }
+    try {
+      // Let the connection handle the close before the commands fail.
+      // A failure handler then cannot give the closed connection to a pool waiter.
+      super.channelInactive(ctx);
+    } finally {
+      clearInflightCommands(ClosedConnectionException.INSTANCE);
+    }
   }
 
   public boolean add(CommandCodec<?, ?> codec) {
@@ -77,26 +84,26 @@ public class MySQLCodec extends CombinedChannelDuplexHandler<MySQLDecoder, MySQL
   }
 
   private void clearInflightCommands(Throwable cause) {
-    for (Iterator<CommandCodec<?, ?>> it = inflight.iterator(); it.hasNext(); ) {
-      CommandCodec<?, ?> codec = it.next();
-      it.remove();
+    CommandCodec<?, ?> codec;
+    while ((codec = inflight.poll()) != null) {
       fail(codec, cause);
     }
   }
 
   private void fail(CommandCodec<?, ?> codec, Throwable cause) {
-    if (failure == null) {
-      failure = cause;
-      CommandResponse<Object> failure = CommandResponse.failure(cause);
-      failure.cmd = (CommandBase) codec.cmd;
-      chctx.fireChannelRead(failure);
-    }
+    CommandResponse<Object> response = CommandResponse.failure(cause);
+    response.cmd = (CommandBase) codec.cmd;
+    chctx.fireChannelRead(response);
   }
 
   /**
    * check the pending command queue and complete handling the command directly if the command request will not receive a server response
    */
   void checkFireAndForgetCommands() {
+    if (failure != null) {
+      // The pending commands fail when the channel becomes inactive
+      return;
+    }
     // check if there is any completed command
     CommandCodec<?, ?> commandCodec;
     while ((commandCodec = inflight.peek()) != null && commandCodec.expectNoResponsePacket()) {
