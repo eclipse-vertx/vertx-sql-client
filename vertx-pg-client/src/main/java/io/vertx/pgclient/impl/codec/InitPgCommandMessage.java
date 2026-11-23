@@ -18,6 +18,7 @@ package io.vertx.pgclient.impl.codec;
 
 import io.netty.buffer.ByteBuf;
 import io.vertx.core.VertxException;
+import io.vertx.pgclient.ChannelBinding;
 import io.vertx.pgclient.impl.PgDatabaseMetadata;
 import io.vertx.pgclient.impl.PgSocketConnection;
 import io.vertx.pgclient.impl.auth.scram.ScramAuthentication;
@@ -34,6 +35,8 @@ class InitPgCommandMessage extends PgCommandMessage<Connection, InitCommand> {
   private PgEncoder encoder;
   private String encoding;
   private ScramSession scramSession;
+  private boolean scramSha256Plus;
+  private boolean scramServerSignatureVerified;
 
   InitPgCommandMessage(InitCommand cmd) {
     super(cmd);
@@ -63,30 +66,72 @@ class InitPgCommandMessage extends PgCommandMessage<Connection, InitCommand> {
     }
     PgSocketConnection pgSocketConn = (PgSocketConnection) cmd.connection().unwrap();
     scramSession = scramAuth.session(cmd.username(), cmd.password().toCharArray(), pgSocketConn.channelBinding());
+    scramSha256Plus = false;
+    scramServerSignatureVerified = false;
     try {
-      encoder.writeScramClientInitialMessage(
-        scramSession.createInitialSaslMessage(in, encoder.channelHandlerContext()));
+      ScramClientInitialMessage message = scramSession.createInitialSaslMessage(in, encoder.channelHandlerContext());
+      scramSha256Plus = "SCRAM-SHA-256-PLUS".equals(message.mechanism);
+      if (requiresChannelBinding() && !scramSha256Plus) {
+        failAuthentication(channelBindingRequired("the server did not select SCRAM-SHA-256-PLUS"));
+        return;
+      }
+      encoder.writeScramClientInitialMessage(message);
       encoder.flush();
     } catch (RuntimeException e) {
-      decoder.fireCommandResponse(CommandResponse.failure(e));
-      // If the frontend does not support the authentication method requested by the server,
-      // then it should immediately close the connection.
-      // See https://www.postgresql.org/docs/current/protocol-flow.html
-      encoder.close();
+      failAuthentication(e);
     }
   }
 
   void handleAuthenticationSaslContinue(ByteBuf in) {
-    encoder.writeScramClientFinalMessage(new ScramClientFinalMessage(scramSession.receiveServerFirstMessage(in)));
-    encoder.flush();
+    if (requiresChannelBinding() && !scramSha256Plus) {
+      failAuthentication(channelBindingRequired("the server continued an unverified SCRAM exchange"));
+      return;
+    }
+    try {
+      encoder.writeScramClientFinalMessage(new ScramClientFinalMessage(scramSession.receiveServerFirstMessage(in)));
+      encoder.flush();
+    } catch (RuntimeException e) {
+      failAuthentication(e);
+    }
   }
 
   void handleAuthenticationSaslFinal(ByteBuf in) {
-    scramSession.checkServerFinalMessage(in);
+    if (requiresChannelBinding() && !scramSha256Plus) {
+      failAuthentication(channelBindingRequired("the server completed an unverified SCRAM exchange"));
+      return;
+    }
+    try {
+      scramSession.checkServerFinalMessage(in);
+      scramServerSignatureVerified = true;
+    } catch (RuntimeException e) {
+      failAuthentication(e);
+    }
   }
 
   void handleAuthenticationOk() {
-    // Nothing to do: the connection is completed on ReadyForQuery
+    if (requiresChannelBinding() && (!scramSha256Plus || !scramServerSignatureVerified)) {
+      failAuthentication(channelBindingRequired("SCRAM-SHA-256-PLUS authentication was not verified"));
+    }
+  }
+
+  boolean requiresChannelBinding() {
+    return ((PgSocketConnection) cmd.connection().unwrap()).channelBinding() == ChannelBinding.REQUIRE;
+  }
+
+  void rejectAuthentication(String reason) {
+    failAuthentication(channelBindingRequired(reason));
+  }
+
+  private void failAuthentication(RuntimeException error) {
+    decoder.fireCommandResponse(CommandResponse.failure(error));
+    // If the frontend does not support the authentication method requested by the server,
+    // then it should immediately close the connection.
+    // See https://www.postgresql.org/docs/current/protocol-flow.html
+    encoder.close();
+  }
+
+  private VertxException channelBindingRequired(String reason) {
+    return new VertxException("Channel binding is required but " + reason);
   }
 
   @Override

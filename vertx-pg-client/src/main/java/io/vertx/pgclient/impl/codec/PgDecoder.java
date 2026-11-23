@@ -395,6 +395,14 @@ class PgDecoder extends ChannelInboundHandlerAdapter {
       throw new UnsupportedOperationException("Unexpected Authentication message (type " + type + ") received outside the authentication exchange");
     }
     InitPgCommandMessage init = (InitPgCommandMessage) pending;
+    if (init.requiresChannelBinding() &&
+      type != PgProtocolConstants.AUTHENTICATION_TYPE_OK &&
+      type != PgProtocolConstants.AUTHENTICATION_TYPE_SASL &&
+      type != PgProtocolConstants.AUTHENTICATION_TYPE_SASL_CONTINUE &&
+      type != PgProtocolConstants.AUTHENTICATION_TYPE_SASL_FINAL) {
+      init.rejectAuthentication("authentication type " + type + " is not SCRAM-SHA-256-PLUS");
+      return;
+    }
     switch (type) {
       case PgProtocolConstants.AUTHENTICATION_TYPE_OK: {
         init.handleAuthenticationOk();
