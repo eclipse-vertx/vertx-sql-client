@@ -71,6 +71,11 @@ public class ScramSessionImpl implements ScramSession {
       mechanisms.add(mechanism);
     }
 
+    // When channel binding is required, the server must offer a channel-binding capable mechanism
+    if (channelBinding == ChannelBindingPolicy.REQUIRE && !mechanisms.contains("SCRAM-SHA-256-PLUS")) {
+      throw new ChannelBindingException("Channel binding is required but the server does not offer SCRAM-SHA-256-PLUS");
+    }
+
     this.scramClient = ScramClient.builder()
         .advertisedMechanisms(mechanisms)
         .username(username) // ignored by the server, use startup message
