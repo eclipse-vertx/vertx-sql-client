@@ -39,7 +39,11 @@ public class DB2Resource extends ExternalResource {
   private final GenericContainer instance = new GenericContainer<>("icr.io/db2_community/db2:" + CONTAINER_VERSION)
     .withCreateContainerCmdModifier(cmd -> cmd
       .withCapAdd(Capability.IPC_LOCK)
-      .withCapAdd(Capability.IPC_OWNER))
+      .withCapAdd(Capability.IPC_OWNER)
+      // Podman mounts container volumes with nosuid, which prevents the DB2 setuid
+      // binaries (db2start & friends) from running: the entrypoint fails with SQL1641N,
+      // surfaced as SQL1042C. Privileged mode mounts /database without nosuid.
+      .withPrivileged(true))
     .withEnv("LICENSE", "accept")
     .withEnv("DB2INSTANCE", "vertx")
     .withEnv("DB2INST1_PASSWORD", "vertx")
