@@ -1,0 +1,18 @@
+# Some test resources are copied or mounted into Linux containers
+# (database init scripts, TLS material, etc. used by Testcontainers rules).
+# These files must always be checked out with LF line endings, otherwise
+# containers fail on Windows working copies (e.g. "/bin/sh^M: bad interpreter").
+
+# Shell scripts executed inside Linux containers
+*.sh text eol=lf
+
+# SQL and configuration files mounted into database containers
+*.sql text eol=lf
+*.conf text eol=lf
+*.cnf text eol=lf
+*.ini text eol=lf
+
+# Certificate and key material must never be rewritten
+*.crt -text
+*.key -text
+*.pem -text
