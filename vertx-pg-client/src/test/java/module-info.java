@@ -1,5 +1,6 @@
 open module io.vertx.tests.sql.client.pg {
 
+  requires io.netty.common;
   requires io.netty.buffer;
   requires io.netty.transport;
   requires com.ongres.scram.client;

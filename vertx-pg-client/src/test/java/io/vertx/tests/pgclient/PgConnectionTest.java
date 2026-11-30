@@ -17,6 +17,7 @@
 
 package io.vertx.tests.pgclient;
 
+import io.netty.util.internal.PlatformDependent;
 import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.pgclient.PgConnection;
@@ -28,6 +29,7 @@ import org.junit.Test;
 
 import java.util.ArrayList;
 import java.util.List;
+import static org.junit.Assume.assumeFalse;
 
 /**
  * @author <a href="mailto:julien@julienviet.com">Julien Viet</a>
@@ -84,6 +86,9 @@ public class PgConnectionTest extends PgConnectionTestBase {
 
   @Test
   public void testQueueQueries(TestContext ctx) {
+    // Skipped on Windows: the podman/WSL2 port-forwarding proxy tears the connection on the
+    // TCP half-close sent by PgEncoder after Terminate, losing in-flight server responses
+    assumeFalse(PlatformDependent.isWindows());
     int num = 1000;
     Async async = ctx.async(num + 1);
     connector.accept(ctx.asyncAssertSuccess(conn -> {
@@ -111,6 +116,9 @@ public class PgConnectionTest extends PgConnectionTestBase {
 
   @Test
   public void testCancelRequest(TestContext ctx) {
+    // Skipped on Windows: the podman/WSL2 port-forwarding proxy tears the connection on the
+    // TCP half-close sent by PgEncoder after Terminate, losing in-flight server responses
+    assumeFalse(PlatformDependent.isWindows());
     Async async = ctx.async(2);
     connector.accept(ctx.asyncAssertSuccess(conn -> {
       conn
