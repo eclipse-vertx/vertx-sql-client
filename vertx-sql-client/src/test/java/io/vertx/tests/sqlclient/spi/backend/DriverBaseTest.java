@@ -314,4 +314,37 @@ public class DriverBaseTest {
       vertx.close().await();
     }
   }
+
+  @Test
+  public void testPoolQueryTimeoutLeavesWaitQueue() throws Exception {
+    DriverBase<SqlConnectOptions> driver = createDriver(null, null);
+
+    Vertx vertx = Vertx.vertx();
+
+    try {
+      Pool pool = driver.createPool(vertx, () -> Future.succeededFuture(new SqlConnectOptions()),
+        new PoolOptions()
+          .setMaxSize(1)
+          .setMaxWaitQueueSize(1)
+          .setConnectionTimeout(500)
+          .setConnectionTimeoutUnit(MILLISECONDS), new NetClientOptions(), null);
+
+      SqlConnection conn = pool.getConnection().await();
+
+      try {
+        pool.query("one").execute().await();
+        fail("Should have timed out");
+      } catch (Exception e) {
+        assertEquals("Timeout waiting for connection", e.getMessage());
+      }
+
+      // The timed out query no longer takes the single slot of the wait queue
+      Future<RowSet<Row>> second = pool.query("two").execute();
+      Thread.sleep(100);
+      conn.close().await();
+      assertEquals("Hello two", second.await().iterator().next().getString(0));
+    } finally {
+      vertx.close().await();
+    }
+  }
 }

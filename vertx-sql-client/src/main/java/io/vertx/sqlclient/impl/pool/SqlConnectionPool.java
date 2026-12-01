@@ -32,7 +32,9 @@ import io.vertx.sqlclient.spi.connection.ConnectionFactory;
 import io.vertx.sqlclient.spi.protocol.CommandBase;
 import io.vertx.sqlclient.spi.protocol.QueryCommandBase;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -81,7 +83,11 @@ public class SqlConnectionPool {
     if (afterAcquire != null && beforeRecycle == null) {
       throw new IllegalArgumentException("afterAcquire and beforeRecycle hooks must be both not null");
     }
-    this.pool = ConnectionPool.pool(connector, new int[]{maxSize}, maxWaitQueueSize);
+    this.pool = DefaultConnectionPool.builder(connector)
+      .withMaxSizes(new int[]{maxSize})
+      .withMaxWaiters(maxWaitQueueSize)
+      .withConnectionChecker(conn -> !conn.shouldEvict(System.currentTimeMillis()))
+      .build();
     this.connectionFactory = connectionFactory;
     this.metrics = metrics;
     this.vertx = vertx;
@@ -138,9 +144,14 @@ public class SqlConnectionPool {
       });
     }
 
-    @Override
     public boolean isValid(PooledConnection connection) {
-      return true;
+      // The pool relies on the connection checker configured in the builder
+      throw new UnsupportedOperationException();
+    }
+
+    @Override
+    public void close(PooledConnection connection) {
+      connection.close(Promise.promise());
     }
   };
 
@@ -152,15 +163,12 @@ public class SqlConnectionPool {
     return pool.size();
   }
 
-  public void evict() {
-    long now = System.currentTimeMillis();
-    pool.evict(conn -> conn.shouldEvict(now), (res, err) -> {
-      if (err == null) {
-        for (PooledConnection conn : res) {
-          conn.close(Promise.promise());
-        }
-      }
-    });
+  /**
+   * Check and perform the pool maintenance tasks: the pool evicts and closes the stale connections and
+   * times out the expired waiters.
+   */
+  public void refresh() {
+    pool.refresh();
   }
 
   private Object enqueueMetric() {
@@ -205,59 +213,69 @@ public class SqlConnectionPool {
     }
   }
 
-  private static final Exception POOL_QUERY_TIMEOUT_EXCEPTION = new VertxException("Timeout waiting for connection", true);
+  private static final TimeoutException POOL_QUERY_TIMEOUT_EXCEPTION = new TimeoutException("Timeout waiting for connection") {
+    @Override
+    public synchronized Throwable fillInStackTrace() {
+      return this;
+    }
+  };
 
   // TODO : try optimize without promise
   public <R> void execute(CommandBase<R> cmd, Completable<R> handler, long timeout) {
     ContextInternal context = vertx.getOrCreateContext();
     Promise<Lease<PooledConnection>> p = context.promise();
-    long timerId;
-    if (timeout > 0) {
-      timerId = vertx.setTimer(timeout, t -> handler.fail(POOL_QUERY_TIMEOUT_EXCEPTION));
-    } else {
-      timerId = -1;
-    }
-    Object metric = enqueueMetric();
-    pool.acquire(context, 0, p);
-    p.future().compose(lease -> {
-      dequeueMetric(metric);
-      PooledConnection pooled = lease.get();
-      Future<R> future;
-      if (timerId != -1 && !vertx.cancelTimer(timerId)) {
-        // We want to make sure the connection is released properly below
-        // But we don't want to record begin/end pool metrics
-        pooled.timerMetric = NO_METRICS;
-        future = Future.failedFuture(POOL_QUERY_TIMEOUT_EXCEPTION);
-      } else {
-        pooled.timerMetric = beginMetric();
-        if (afterAcquire != null) {
-          Connection conn = pooled.conn;
-          future = afterAcquire.apply(conn)
-            .compose(v -> Future.<R>future(d -> pooled.schedule(cmd, d)))
-            .eventually(() -> beforeRecycle.apply(conn));
-        } else {
-          PromiseInternal<R> pp = context.promise();
-          pooled.schedule(cmd, pp);
-          future = pp;
+    // The pool settles an acquisition exactly once: either it delivers the outcome to the completable, or it
+    // times out the waiter and signals the listener, handling the timed out acquisition is up to the borrower.
+    // The queue metric is recorded when the pool signals the request effectively waits instead of on
+    // submission: an acquisition satisfied immediately does not inflate the queue metric.
+    class Listener implements PoolWaiter.Listener<PooledConnection> {
+
+      private Object metric = NO_METRICS;
+
+      @Override
+      public void onEnqueue(PoolWaiter<PooledConnection> waiter) {
+        metric = enqueueMetric();
+      }
+
+      @Override
+      public void onDequeue(PoolWaiter<PooledConnection> waiter, boolean timedOut) {
+        // The metric reported by the SPI can be any object, including null: NO_METRICS marks the absence of a
+        // recorded metric
+        Object m = metric;
+        if (m != NO_METRICS) {
+          metric = NO_METRICS;
+          dequeueMetric(m);
         }
+        if (timedOut) {
+          handler.fail(POOL_QUERY_TIMEOUT_EXCEPTION);
+        }
+      }
+    }
+    Listener listener = new Listener();
+    pool.acquire(context, listener, 0, timeout > 0 ? Duration.ofMillis(timeout) : null, p);
+    p.future().compose(lease -> {
+      PooledConnection pooled = lease.get();
+      pooled.timerMetric = beginMetric();
+      Future<R> future;
+      if (afterAcquire != null) {
+        Connection conn = pooled.conn;
+        future = afterAcquire.apply(conn)
+          .compose(v -> Future.<R>future(d -> pooled.schedule(cmd, d)))
+          .eventually(() -> beforeRecycle.apply(conn));
+      } else {
+        PromiseInternal<R> pp = context.promise();
+        pooled.schedule(cmd, pp);
+        future = pp;
       }
       return future.andThen(ar -> {
         endMetric(pooled.timerMetric);
         pooled.refresh();
         lease.recycle();
       });
-    }, t -> {
-      dequeueMetric(metric);
-      if (timerId != -1 && !vertx.cancelTimer(timerId)) {
-        // The timer already failed the handler
-        return Future.failedFuture(POOL_QUERY_TIMEOUT_EXCEPTION);
-      } else {
-        return Future.failedFuture(t);
-      }
     }).onComplete(ar -> {
       if (ar.succeeded()) {
         handler.succeed(ar.result());
-      } else if (!POOL_QUERY_TIMEOUT_EXCEPTION.equals(ar.cause())) {
+      } else {
         handler.fail(ar.cause());
       }
     });
@@ -266,30 +284,40 @@ public class SqlConnectionPool {
   public void acquire(ContextInternal context, long timeout, Promise<PooledConnection> handler) {
     class PoolRequest implements PoolWaiter.Listener<PooledConnection>, Completable<Lease<PooledConnection>> {
 
-      private final Object metric;
-      private long timerID = -1L;
+      private Object metric = NO_METRICS;
 
-      PoolRequest(Object metric) {
-        this.metric = metric;
+      @Override
+      public void onEnqueue(PoolWaiter<PooledConnection> waiter) {
+        metric = enqueueMetric();
+      }
+
+      @Override
+      public void onDequeue(PoolWaiter<PooledConnection> waiter, boolean timedOut) {
+        // The metric reported by the SPI can be any object, including null: NO_METRICS marks the absence of a
+        // recorded metric
+        Object m = metric;
+        if (m != NO_METRICS) {
+          metric = NO_METRICS;
+          dequeueMetric(m);
+        }
+        if (timedOut) {
+          handler.fail(POOL_QUERY_TIMEOUT_EXCEPTION);
+        }
       }
 
       @Override
       public void complete(Lease<PooledConnection> lease, Throwable failure) {
         if (failure == null) {
-          if (timerID != -1L && !vertx.cancelTimer(timerID)) {
-            lease.recycle();
+          if (afterAcquire != null) {
+            afterAcquire.apply(lease.get().conn).onComplete(ar2 -> {
+              if (ar2.succeeded()) {
+                handle(lease);
+              } else {
+                fail(lease, ar2.cause());
+              }
+            });
           } else {
-            if (afterAcquire != null) {
-              afterAcquire.apply(lease.get().conn).onComplete(ar2 -> {
-                if (ar2.succeeded()) {
-                  handle(lease);
-                } else {
-                  fail(lease, ar2.cause());
-                }
-              });
-            } else {
-              handle(lease);
-            }
+            handle(lease);
           }
         } else {
           fail(null, failure);
@@ -300,44 +328,18 @@ public class SqlConnectionPool {
         if (lease != null) {
           lease.recycle();
         }
-        dequeueMetric(metric);
         handler.tryFail(cause);
       }
 
       private void handle(Lease<PooledConnection> lease) {
-        dequeueMetric(metric);
         PooledConnection pooled = lease.get();
         pooled.timerMetric = beginMetric();
         pooled.lease = lease;
         handler.succeed(pooled);
       }
-
-      @Override
-      public void onEnqueue(PoolWaiter<PooledConnection> waiter) {
-        if (timeout > 0L && timerID == -1L) {
-          timerID = context.setTimer(timeout, id -> {
-            pool.cancel(waiter, (res, err) -> {
-              if (err == null) {
-                if (res) {
-                  dequeueMetric(metric);
-                  handler.fail("Timeout");
-                }
-              } else {
-                // ????
-              }
-            });
-          });
-        }
-      }
-
-      @Override
-      public void onConnect(PoolWaiter<PooledConnection> waiter) {
-        onEnqueue(waiter);
-      }
     }
-    Object metric = enqueueMetric();
-    PoolRequest request = new PoolRequest(metric);
-    pool.acquire(context, request, 0, request);
+    PoolRequest request = new PoolRequest();
+    pool.acquire(context, request, 0, timeout > 0 ? Duration.ofMillis(timeout) : null, request);
   }
 
   public Future<Void> close() {

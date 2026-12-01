@@ -35,6 +35,7 @@ import io.vertx.tests.sqlclient.ProxyServer;
 import org.junit.Rule;
 import org.junit.Test;
 
+import java.time.Duration;
 import java.util.*;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -387,7 +388,7 @@ public class PgPoolTest extends PgPoolTestBase {
     listenLatch.awaitSuccess(20_000);
 
     poolOptions
-      .setPoolCleanerPeriod(poolCleanerPeriod)
+      .setRefreshPeriod(Duration.ofMillis(poolCleanerPeriod))
       .setMaxLifetime(0)
       .setIdleTimeout(idleTimeout)
       .setIdleTimeoutUnit(TimeUnit.MILLISECONDS);
@@ -430,7 +431,7 @@ public class PgPoolTest extends PgPoolTestBase {
     listenLatch.awaitSuccess(20_000);
 
     poolOptions
-      .setPoolCleanerPeriod(poolCleanerPeriod)
+      .setRefreshPeriod(Duration.ofMillis(poolCleanerPeriod))
       .setIdleTimeout(0)
       .setMaxLifetime(maxLifetime)
       .setMaxLifetimeUnit(TimeUnit.MILLISECONDS);
@@ -503,7 +504,7 @@ public class PgPoolTest extends PgPoolTestBase {
       .setMaxSize(1)
       .setIdleTimeout(idleTimeout)
       .setIdleTimeoutUnit(TimeUnit.MILLISECONDS)
-      .setPoolCleanerPeriod(5);
+      .setRefreshPeriod(Duration.ofMillis(5));
     Pool pool = createPool(options, poolOptions);
 
     Async async = ctx.async();

@@ -33,6 +33,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
+import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -238,7 +239,7 @@ public class MySQLPoolTest extends MySQLTestBase {
       .setMaxSize(1)
       .setIdleTimeout(idleTimeout)
       .setIdleTimeoutUnit(TimeUnit.MILLISECONDS)
-      .setPoolCleanerPeriod(5);
+      .setRefreshPeriod(Duration.ofMillis(5));
     pool = MySQLBuilder.pool(builder -> builder.with(poolOptions).connectingTo(options).using(vertx));
 
     Async async = ctx.async();
