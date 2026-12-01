@@ -11,6 +11,7 @@
 package io.vertx.tests.mysqlclient.junit;
 
 import com.github.dockerjava.api.model.Ulimit;
+import io.netty.util.internal.PlatformDependent;
 import io.vertx.mysqlclient.MySQLConnectOptions;
 import io.vertx.mysqlclient.SslMode;
 import org.junit.rules.ExternalResource;
@@ -96,13 +97,14 @@ public class MySQLRule extends ExternalResource {
       server.withExposedPorts(DEFAULT_PORT);
     }
 
-
-    mysqldDir = Files.createTempDirectory("mysqld").toFile();
-    mysqldDir.deleteOnExit();
-    mysqldDir.setReadable(true, false);
-    mysqldDir.setWritable(true, false);
-    mysqldDir.setExecutable(true, false);
-    server.withFileSystemBind(mysqldDir.getAbsolutePath(), "/var/run/mysqld");
+    if (!PlatformDependent.isWindows()) {
+      mysqldDir = Files.createTempDirectory("mysqld").toFile();
+      mysqldDir.deleteOnExit();
+      mysqldDir.setReadable(true, false);
+      mysqldDir.setWritable(true, false);
+      mysqldDir.setExecutable(true, false);
+      server.withFileSystemBind(mysqldDir.getAbsolutePath(), "/var/run/mysqld");
+    }
 
     if (ssl) {
       server.withClasspathResourceMapping("tls/conf", "/etc/mysql/conf.d", BindMode.READ_ONLY);

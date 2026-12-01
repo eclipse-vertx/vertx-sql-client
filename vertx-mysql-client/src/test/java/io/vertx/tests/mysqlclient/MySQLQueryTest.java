@@ -11,6 +11,7 @@
 
 package io.vertx.tests.mysqlclient;
 
+import io.netty.util.internal.PlatformDependent;
 import io.vertx.core.Vertx;
 import io.vertx.core.buffer.Buffer;
 import io.vertx.core.file.FileSystem;
@@ -31,6 +32,8 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
+
+import static org.junit.Assume.assumeFalse;
 
 @RunWith(VertxUnitRunner.class)
 public class MySQLQueryTest extends MySQLTestBase {
@@ -308,6 +311,8 @@ public class MySQLQueryTest extends MySQLTestBase {
 
   @Test
   public void testLocalInfileRequest(TestContext ctx) {
+    assumeFalse(PlatformDependent.isWindows());
+
     FileSystem fileSystem = vertx.fileSystem();
     Buffer fileData = Buffer.buffer();
     for (int i = 0; i < 10000; i++) {
@@ -373,6 +378,8 @@ public class MySQLQueryTest extends MySQLTestBase {
 
   @Test
   public void testLocalInfileRequestEmptyFile(TestContext ctx) {
+    assumeFalse(PlatformDependent.isWindows());
+
     FileSystem fileSystem = vertx.fileSystem();
     Buffer fileData = Buffer.buffer();
     fileSystem
@@ -406,6 +413,8 @@ public class MySQLQueryTest extends MySQLTestBase {
 
   @Test
   public void testLocalInfileRequestInPackets(TestContext ctx) {
+    assumeFalse(PlatformDependent.isWindows());
+
     FileSystem fileSystem = vertx.fileSystem();
     Buffer fileData = Buffer.buffer();
     for (int i = 0; i < 200000; i++) {
