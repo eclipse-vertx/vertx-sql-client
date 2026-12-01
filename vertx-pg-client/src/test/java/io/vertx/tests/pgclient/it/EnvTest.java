@@ -21,6 +21,7 @@ import io.vertx.pgclient.SslMode;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
 
 public class EnvTest {
 
@@ -32,5 +33,6 @@ public class EnvTest {
     assertEquals("test_user", options.getUser());
     assertEquals("test_password", options.getPassword());
     assertEquals(SslMode.REQUIRE, options.getSslMode());
+    assertTrue(options.isVectorTypeEnabled());
   }
 }

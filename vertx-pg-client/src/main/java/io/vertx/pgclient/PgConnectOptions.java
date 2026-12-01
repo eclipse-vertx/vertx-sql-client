@@ -102,6 +102,9 @@ public class PgConnectOptions extends SqlConnectOptions {
     if (getenv("PGCHANNELBINDING") != null) {
       pgConnectOptions.setChannelBinding(ChannelBinding.of(getenv("PGCHANNELBINDING")));
     }
+    if (getenv("PGVECTORTYPEENABLED") != null) {
+      pgConnectOptions.setVectorTypeEnabled(Boolean.parseBoolean(getenv("PGVECTORTYPEENABLED")));
+    }
     return pgConnectOptions;
   }
 
@@ -115,6 +118,7 @@ public class PgConnectOptions extends SqlConnectOptions {
   public static final SslNegotiation DEFAULT_SSL_NEGOTIATION = SslNegotiation.POSTGRES;
   public static final ChannelBinding DEFAULT_CHANNEL_BINDING = ChannelBinding.PREFER;
   public static final boolean DEFAULT_USE_LAYER_7_PROXY = false;
+  public static final boolean DEFAULT_VECTOR_TYPE_ENABLED = false;
   public static final Map<String, String> DEFAULT_PROPERTIES;
 
   static {
@@ -131,6 +135,7 @@ public class PgConnectOptions extends SqlConnectOptions {
   private SslNegotiation sslNegotiation = DEFAULT_SSL_NEGOTIATION;
   private ChannelBinding channelBinding = DEFAULT_CHANNEL_BINDING;
   private boolean useLayer7Proxy = DEFAULT_USE_LAYER_7_PROXY;
+  private boolean vectorTypeEnabled = DEFAULT_VECTOR_TYPE_ENABLED;
 
   public PgConnectOptions() {
     super();
@@ -149,6 +154,7 @@ public class PgConnectOptions extends SqlConnectOptions {
       sslMode = opts.sslMode;
       sslNegotiation = opts.sslNegotiation;
       channelBinding = opts.channelBinding;
+      vectorTypeEnabled = opts.vectorTypeEnabled;
     }
   }
 
@@ -158,6 +164,7 @@ public class PgConnectOptions extends SqlConnectOptions {
     sslMode = other.sslMode;
     sslNegotiation = other.sslNegotiation;
     channelBinding = other.channelBinding;
+    vectorTypeEnabled = other.vectorTypeEnabled;
   }
 
   @Override
@@ -304,6 +311,28 @@ public class PgConnectOptions extends SqlConnectOptions {
     return this;
   }
 
+  /**
+   * @return whether the pgvector types ({@code vector}, {@code halfvec} and {@code sparsevec}) are enabled
+   */
+  public boolean isVectorTypeEnabled() {
+    return vectorTypeEnabled;
+  }
+
+  /**
+   * Enable the support of the pgvector types ({@code vector}, {@code halfvec} and {@code sparsevec}).
+   * <p>
+   * When enabled, the object identifiers of the pgvector types are discovered with a query executed once
+   * when a connection is initialized. A pgvector type that is not found in the database is not available and
+   * a warning is logged, the connection is not otherwise affected.
+   *
+   * @param vectorTypeEnabled whether the pgvector types are enabled
+   * @return a reference to this, so the API can be used fluently
+   */
+  public PgConnectOptions setVectorTypeEnabled(boolean vectorTypeEnabled) {
+    this.vectorTypeEnabled = vectorTypeEnabled;
+    return this;
+  }
+
   @Override
   public PgConnectOptions setReconnectAttempts(int attempts) {
     return (PgConnectOptions)super.setReconnectAttempts(attempts);
@@ -368,6 +397,7 @@ public class PgConnectOptions extends SqlConnectOptions {
     if (sslMode != that.sslMode) return false;
     if (sslNegotiation != that.sslNegotiation) return false;
     if (channelBinding != that.channelBinding) return false;
+    if (vectorTypeEnabled != that.vectorTypeEnabled) return false;
 
     return true;
   }
@@ -379,6 +409,7 @@ public class PgConnectOptions extends SqlConnectOptions {
     result = 31 * result + sslMode.hashCode();
     result = 31 * result + sslNegotiation.hashCode();
     result = 31 * result + channelBinding.hashCode();
+    result = 31 * result + (vectorTypeEnabled ? 1 : 0);
     return result;
   }
 

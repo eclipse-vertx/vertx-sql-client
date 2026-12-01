@@ -23,7 +23,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.ServiceConfigurationError;
 
-import static org.junit.Assert.fail;
+import static org.junit.Assert.*;
 
 /**
  * @author Billy Yuan <billy112487983@gmail.com>
@@ -179,6 +179,21 @@ public class PgConnectOptionsTest {
       .setChannelBinding(ChannelBinding.REQUIRE);
 
     assertEquals(expectedConfiguration, actualConfiguration);
+  }
+
+  @Test
+  public void testValidUriVectorTypeEnabled() {
+    connectionUri = "postgresql://user@myhost?vector_type_enabled=true";
+    actualConfiguration = PgConnectOptions.fromUri(connectionUri);
+
+    expectedConfiguration = new PgConnectOptions()
+      .setHost("myhost")
+      .setUser("user")
+      .setVectorTypeEnabled(true);
+
+    assertEquals(expectedConfiguration, actualConfiguration);
+    assertTrue(actualConfiguration.isVectorTypeEnabled());
+    assertFalse(PgConnectOptions.fromUri("postgresql://user@myhost").isVectorTypeEnabled());
   }
 
   @Test

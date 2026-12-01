@@ -6,6 +6,9 @@ import io.vertx.pgclient.data.Cidr;
 import io.vertx.pgclient.data.Inet;
 import io.vertx.pgclient.data.Path;
 import io.vertx.pgclient.data.Polygon;
+import io.vertx.sqlclient.data.FloatVector;
+import io.vertx.sqlclient.data.HalfFloatVector;
+import io.vertx.sqlclient.data.SparseFloatVector;
 
 import java.net.Inet4Address;
 import java.net.Inet6Address;
@@ -62,6 +65,10 @@ class DataTypeEstimator {
   static final int CIRCLE = 24;
   static final int POLYGON = -4;
   static final int PATH = -5;
+
+  static final int VECTOR = -11;
+  static final int HALFVEC = -12;
+  static final int SPARSEVEC = -13;
 
   // Eventually make this configurable per options
   private static final float AVG_BYTES_PER_CHAR_UTF8 = CharsetUtil.encoder(CharsetUtil.UTF_8).averageBytesPerChar();
@@ -137,6 +144,18 @@ class DataTypeEstimator {
     return 1 + 4 + p.getPoints().size() * 16;
   }
 
+  private static int estimateVector(FloatVector v) {
+    return 2 + 2 + v.dimension() * 4;
+  }
+
+  private static int estimateHalfVec(HalfFloatVector v) {
+    return 2 + 2 + v.dimension() * 2;
+  }
+
+  private static int estimateSparseVec(SparseFloatVector v) {
+    return 4 + 4 + 4 + v.indices().length * 8;
+  }
+
   static int estimate(int estimator, Object o) {
     if (estimator > 0) {
       return estimator;
@@ -162,6 +181,12 @@ class DataTypeEstimator {
           return estimatePolygon((Polygon) o);
         case DataTypeEstimator.PATH:
           return estimatePath((Path) o);
+        case DataTypeEstimator.VECTOR:
+          return estimateVector((FloatVector) o);
+        case DataTypeEstimator.HALFVEC:
+          return estimateHalfVec((HalfFloatVector) o);
+        case DataTypeEstimator.SPARSEVEC:
+          return estimateSparseVec((SparseFloatVector) o);
         default:
           throw new UnsupportedOperationException();
       }
