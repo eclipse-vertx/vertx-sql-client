@@ -172,6 +172,15 @@ For example, you can set a default schema for the connection with adding a `sear
 
 More information about the available properties can be found in the https://www.postgresql.org/docs/current/runtime-config-client.html[PostgreSQL Manuals].
 
+The https://github.com/pgvector/pgvector[`pgvector`] types are enabled with the `vectorTypeEnabled` option (default `false`), see <<_handling_vectors_>>.
+This option can also be set with the `vector_type_enabled` parameter of a <<_connection_uri>>.
+
+[source,$lang]
+----
+{@link examples.PgClientExamples#configureVectorType()}
+----
+
+[#_connection_uri]
 === Connection URI
 
 Apart from configuring with a `PgConnectOptions` data object, We also provide you an alternative way to connect when you want to configure with a connection URI:
@@ -196,6 +205,7 @@ Currently, the client supports the following parameter keys:
 * `sslmode`
 * `sslnegotiation`
 * `channel_binding`
+* `vector_type_enabled`
 
 Additional parameters will be added to the {@link io.vertx.sqlclient.SqlConnectOptions#getProperties properties}.
 
@@ -216,6 +226,7 @@ for more details. The following parameters are supported:
 * `PGSSLMODE`
 * `PGSSLNEGOTIATION`
 * `PGCHANNELBINDING`
+* `PGVECTORTYPEENABLED`
 
 If you don't specify a data object or a connection URI string to connect, environment variables will take precedence over them.
 
@@ -473,6 +484,21 @@ Currently the client supports the following PostgreSQL types:
 | `io.vertx.pgclient.data.Money[]`
 |
 
+| `VECTOR`
+| `io.vertx.sqlclient.data.FloatVector`
+|
+| Requires the `pgvector` extension and the `vectorTypeEnabled` option
+
+| `HALFVEC`
+| `io.vertx.sqlclient.data.HalfFloatVector`
+|
+| Requires the `pgvector` extension and the `vectorTypeEnabled` option
+
+| `SPARSEVEC`
+| `io.vertx.sqlclient.data.SparseFloatVector`
+|
+| Requires the `pgvector` extension and the `vectorTypeEnabled` option
+
 | `UNKNOWN`
 | `java.lang.String`
 | `java.lang.String[]`
@@ -518,6 +544,59 @@ The {@link io.vertx.sqlclient.data.Numeric} Java type is used to represent the P
 {@link examples.PgClientExamples#numericExample}
 ----
 
+=== Handling vectors
+
+The https://github.com/pgvector/pgvector[`pgvector`] extension types are represented by the following Java types:
+
+[cols="<2,<3", options="header"]
+|===
+| PostgreSQL Type | Java Type
+
+| `vector`
+| {@link io.vertx.sqlclient.data.FloatVector}
+
+| `halfvec`
+| {@link io.vertx.sqlclient.data.HalfFloatVector}
+
+| `sparsevec`
+| {@link io.vertx.sqlclient.data.SparseFloatVector}
+|===
+
+Each type is supported independently: a type that is not found in the database is unavailable, the other ones can be used.
+
+The OIDs of the `pgvector` types are assigned when the extension is created, they cannot be known in advance.
+When the `vectorTypeEnabled` option is set to `true`, the client discovers them with a single query executed when each connection is initialized.
+Only the types that are members of the `pgvector` extension are considered.
+
+When the option is `false` (the default), or when a `pgvector` type is not found in the database, values of this type are decoded as `String` with the text protocol, and binding a vector parameter fails.
+
+[source,$lang]
+----
+{@link examples.PgClientExamples#vectorExample}
+----
+
+The `halfvec` type stores half precision floats: values of a {@link io.vertx.sqlclient.data.HalfFloatVector} are converted to half precision when they are sent to the database, which is a lossy operation.
+
+A {@link io.vertx.sqlclient.data.SparseFloatVector} holds the total number of dimensions, the zero based indices of the non-zero components and their values.
+
+[source,$lang]
+----
+{@link examples.PgClientExamples#halfVectorAndSparseVectorExample}
+----
+
+[#_bit_strings]
+==== Bit strings
+
+`BIT` and `VARBIT` values keep being decoded as `String` with the text protocol.
+With the binary protocol they are decoded as a `io.vertx.core.buffer.Buffer` holding the raw value: a big endian 32 bits bit length followed by the packed bits.
+
+A {@link io.vertx.sqlclient.data.BitVector} can be obtained from both representations with `Row#get(Class, int)`, it is primarily useful to exchange binary vectors with other databases.
+
+[source,$lang]
+----
+{@link examples.PgClientExamples#bitVectorExample}
+----
+
 === Unsupported types
 
 The following types are not currently supported:
@@ -527,10 +606,10 @@ The following types are not currently supported:
 | Type | Notes
 
 | `BIT`
-| Not implemented
+| Decoded as `String` (text protocol) or `Buffer` (binary protocol), see <<_bit_strings>>. `Row#get(BitVector.class, ...)` is available
 
 | `VARBIT`
-| Not implemented
+| Decoded as `String` (text protocol) or `Buffer` (binary protocol), see <<_bit_strings>>. `Row#get(BitVector.class, ...)` is available
 
 | `MACADDR`
 | Not implemented

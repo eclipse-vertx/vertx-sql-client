@@ -26,7 +26,10 @@ import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import io.vertx.pgclient.data.*;
 import io.vertx.sqlclient.Tuple;
+import io.vertx.sqlclient.data.FloatVector;
+import io.vertx.sqlclient.data.HalfFloatVector;
 import io.vertx.sqlclient.data.Numeric;
+import io.vertx.sqlclient.data.SparseFloatVector;
 import io.vertx.sqlclient.internal.TupleBase;
 
 import java.sql.JDBCType;
@@ -124,7 +127,11 @@ public enum DataType {
   TS_VECTOR(3614, false, String.class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
   TS_VECTOR_ARRAY(3643, false, String[].class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
   TS_QUERY(3615, false,  String.class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
-  TS_QUERY_ARRAY(3645, false,  String[].class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED);
+  TS_QUERY_ARRAY(3645, false, String[].class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
+  // pgvector types: the OIDs are assigned when the extension is created and discovered per connection
+  VECTOR(-1, true, FloatVector.class, JDBCType.OTHER, DataTypeEstimator.VECTOR),
+  HALFVEC(-1, true, HalfFloatVector.class, JDBCType.OTHER, DataTypeEstimator.HALFVEC),
+  SPARSEVEC(-1, true, SparseFloatVector.class, JDBCType.OTHER, DataTypeEstimator.SPARSEVEC);
 
   private static final Logger logger = LoggerFactory.getLogger(DataType.class);
   private static final IntObjectMap<DataType> oidToDataType = new IntObjectHashMap<>();
@@ -163,6 +170,13 @@ public enum DataType {
     this.lengthEstimator = lengthEstimator;
   }
 
+  /**
+   * @return whether this is a pgvector type, whose OID is not known in advance
+   */
+  boolean isVectorType() {
+    return this == VECTOR || this == HALFVEC || this == SPARSEVEC;
+  }
+
   static DataType valueOf(int oid) {
     DataType value = oidToDataType.get(oid);
     if (value == null) {
@@ -186,7 +200,10 @@ public enum DataType {
 
   static {
     for (DataType dataType : values()) {
-      oidToDataType.put(dataType.id, dataType);
+      // The pgvector types do not have a fixed OID
+      if (!dataType.isVectorType()) {
+        oidToDataType.put(dataType.id, dataType);
+      }
     }
     encodingTypeToDataType.put(String.class, VARCHAR);
     encodingTypeToDataType.put(String[].class, VARCHAR_ARRAY);
@@ -231,6 +248,9 @@ public enum DataType {
     encodingTypeToDataType.put(Polygon[].class, POLYGON_ARRAY);
     encodingTypeToDataType.put(Circle.class, CIRCLE);
     encodingTypeToDataType.put(Circle[].class, CIRCLE_ARRAY);
+    encodingTypeToDataType.put(FloatVector.class, VECTOR);
+    encodingTypeToDataType.put(HalfFloatVector.class, HALFVEC);
+    encodingTypeToDataType.put(SparseFloatVector.class, SPARSEVEC);
   }
 
   private static class DefaultParamExtractor<T> implements ParamExtractor<T> {

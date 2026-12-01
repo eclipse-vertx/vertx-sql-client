@@ -21,7 +21,7 @@ import io.vertx.docgen.Source;
 import io.vertx.pgclient.*;
 import io.vertx.pgclient.pubsub.PgSubscriber;
 import io.vertx.sqlclient.*;
-import io.vertx.sqlclient.data.Numeric;
+import io.vertx.sqlclient.data.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -123,6 +123,16 @@ public class PgClientExamples {
     Map<String, String> props = new HashMap<>();
     props.put("search_path", "myschema");
     connectOptions.setProperties(props);
+  }
+
+  public void configureVectorType() {
+    PgConnectOptions connectOptions = new PgConnectOptions()
+      .setHost("localhost")
+      .setDatabase("mydb")
+      .setUser("user")
+      .setPassword("secret")
+      // Discover the pgvector types when a connection is initialized
+      .setVectorTypeEnabled(true);
   }
 
   public void configureFromUri(Vertx vertx) {
@@ -609,6 +619,44 @@ public class PgClientExamples {
     } else {
       BigDecimal value = numeric.bigDecimalValue();
     }
+  }
+
+  public void vectorExample(SqlClient client) {
+    // Binding a vector parameter
+    client
+      .preparedQuery("INSERT INTO items (embedding) VALUES ($1)")
+      .execute(Tuple.of(FloatVector.create(new float[]{0.1f, 0.2f, 0.3f})))
+      .onComplete(ar -> {
+        // Reading a vector
+        client
+          .preparedQuery("SELECT embedding FROM items ORDER BY embedding <-> $1 LIMIT 5")
+          .execute(Tuple.of(FloatVector.create("[0.1,0.2,0.3]")))
+          .onComplete(ar2 -> {
+            if (ar2.succeeded()) {
+              for (Row row : ar2.result()) {
+                FloatVector vector = row.get(FloatVector.class, 0);
+                float[] components = vector.toFloatArray();
+              }
+            }
+          });
+      });
+  }
+
+  public void halfVectorAndSparseVectorExample(Row row) {
+    // halfvec
+    HalfFloatVector halfVector = row.get(HalfFloatVector.class, 0);
+    // sparsevec
+    SparseFloatVector sparseVector = row.get(SparseFloatVector.class, 1);
+    int dimension = sparseVector.dimension();
+    // Zero based positions and values of the non zero components
+    int[] indices = sparseVector.indices();
+    float[] values = sparseVector.values();
+  }
+
+  public void bitVectorExample(Row row) {
+    // bit and varbit values are decoded as String (text protocol) or Buffer (binary protocol)
+    BitVector bits = row.get(BitVector.class, 0);
+    boolean[] flags = bits.toBooleanArray();
   }
 
   public void arrayExample() {

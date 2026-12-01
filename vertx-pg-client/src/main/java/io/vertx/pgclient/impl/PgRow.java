@@ -21,7 +21,7 @@ import io.vertx.core.buffer.Buffer;
 import io.vertx.core.json.JsonArray;
 import io.vertx.core.json.JsonObject;
 import io.vertx.pgclient.data.*;
-import io.vertx.sqlclient.data.Numeric;
+import io.vertx.sqlclient.data.*;
 import io.vertx.sqlclient.impl.RowBase;
 import io.vertx.sqlclient.internal.RowDescriptorBase;
 
@@ -152,6 +152,10 @@ public class PgRow extends RowBase {
         return type.cast(getCircle(position));
       } else if (type == Box.class) {
         return type.cast(getBox(position));
+      } else if (type == FloatVector.class || type == HalfFloatVector.class || type == SparseFloatVector.class) {
+        return type.cast(getValue(position));
+      } else if (type == BitVector.class) {
+        return type.cast(getBitVector(position));
       } else if (type == JsonObject.class) {
         return type.cast(getJson(position));
       } else if (type == JsonArray.class) {
@@ -163,6 +167,24 @@ public class PgRow extends RowBase {
       }
     }
     throw new UnsupportedOperationException("Unsupported type " + type.getName());
+  }
+
+  /**
+   * Convert a {@code bit} / {@code varbit} value, a {@code String} when the value is decoded from the text format,
+   * a {@code Buffer} holding the {@code int32} bit length followed by the packed bits when the value is decoded
+   * from the binary format.
+   */
+  private BitVector getBitVector(int pos) {
+    Object val = getValue(pos);
+    if (val == null || val instanceof BitVector) {
+      return (BitVector) val;
+    } else if (val instanceof String) {
+      return BitVector.create((String) val);
+    } else if (val instanceof Buffer) {
+      Buffer buffer = (Buffer) val;
+      return BitVector.create(buffer.getBytes(4, buffer.length()), buffer.getInt(0));
+    }
+    throw new ClassCastException("Invalid BitVector value type " + val.getClass());
   }
 
   private Point getPoint(int pos) {
