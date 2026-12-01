@@ -21,6 +21,7 @@ import io.vertx.codegen.annotations.DataObject;
 import io.vertx.codegen.json.annotations.JsonGen;
 import io.vertx.core.json.JsonObject;
 
+import java.time.Duration;
 import java.util.Objects;
 import java.util.concurrent.TimeUnit;
 
@@ -65,8 +66,16 @@ public class PoolOptions {
 
   /**
    * Default pool cleaner period = 1000 ms (1 second)
+   *
+   * @deprecated instead use {@link #DEFAULT_REFRESH_PERIOD}
    */
+  @Deprecated
   public static final int DEFAULT_POOL_CLEANER_PERIOD = 1000;
+
+  /**
+   * Default pool refresh period = 100 ms
+   */
+  public static final Duration DEFAULT_REFRESH_PERIOD = Duration.ofMillis(100);
 
   /**
    * Default connection timeout in the pool = 30 seconds
@@ -100,6 +109,7 @@ public class PoolOptions {
   private int maxLifetime = DEFAULT_MAXIMUM_LIFETIME;
   private TimeUnit maxLifetimeUnit = DEFAULT_MAXIMUM_LIFETIME_TIME_UNIT;
   private int poolCleanerPeriod = DEFAULT_POOL_CLEANER_PERIOD;
+  private Duration refreshPeriod = DEFAULT_REFRESH_PERIOD;
   private int connectionTimeout = DEFAULT_CONNECTION_TIMEOUT;
   private TimeUnit connectionTimeoutUnit = DEFAULT_CONNECTION_TIMEOUT_TIME_UNIT;
   private boolean shared = DEFAULT_SHARED_POOL;
@@ -121,6 +131,7 @@ public class PoolOptions {
     maxLifetime = other.maxLifetime;
     maxLifetimeUnit = other.maxLifetimeUnit;
     poolCleanerPeriod = other.poolCleanerPeriod;
+    refreshPeriod = other.refreshPeriod;
     connectionTimeout = other.connectionTimeout;
     connectionTimeoutUnit = other.connectionTimeoutUnit;
     shared= other.shared;
@@ -248,7 +259,10 @@ public class PoolOptions {
 
   /**
    * @return the connection pool cleaner period in ms.
+   *
+   * @deprecated the pool cleaner period is unused, instead use {@link #getRefreshPeriod()}
    */
+  @Deprecated
   public int getPoolCleanerPeriod() {
     return poolCleanerPeriod;
   }
@@ -259,9 +273,35 @@ public class PoolOptions {
    *
    * @param poolCleanerPeriod the pool cleaner period
    * @return a reference to this, so the API can be used fluently
+   *
+   * @deprecated the pool cleaner period is unused, instead use {@link #setRefreshPeriod(Duration)}
    */
+  @Deprecated
   public PoolOptions setPoolCleanerPeriod(int poolCleanerPeriod) {
     this.poolCleanerPeriod = poolCleanerPeriod;
+    return this;
+  }
+
+  /**
+   * @return the pool refresh period
+   */
+  public Duration getRefreshPeriod() {
+    return refreshPeriod;
+  }
+
+  /**
+   * Set the period of the pool refresh timer: the refresh performs the pool maintenance tasks, it reaps the
+   * stale connections and times out the expired connection acquisitions. The period bounds the resolution of
+   * {@link #setConnectionTimeout}.
+   *
+   * @param refreshPeriod the pool refresh period, at least one millisecond
+   * @return a reference to this, so the API can be used fluently
+   */
+  public PoolOptions setRefreshPeriod(Duration refreshPeriod) {
+    if (refreshPeriod == null || refreshPeriod.toMillis() < 1) {
+      throw new IllegalArgumentException("refreshPeriod must be at least one millisecond");
+    }
+    this.refreshPeriod = refreshPeriod;
     return this;
   }
 

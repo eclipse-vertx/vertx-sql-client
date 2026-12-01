@@ -52,7 +52,7 @@ public class PoolImpl extends SqlClientBase implements PoolInternal {
   private final long idleTimeout;
   private final long connectionTimeout;
   private final long maxLifetime;
-  private final long cleanerPeriod;
+  private final long refreshPeriod;
   private final boolean pipelined;
   private final Handler<SqlConnection> connectionInitializer;
   private final ConnectionWrapper<?> connectionWrapper;
@@ -85,7 +85,7 @@ public class PoolImpl extends SqlClientBase implements PoolInternal {
     this.idleTimeout = MILLISECONDS.convert(poolOptions.getIdleTimeout(), poolOptions.getIdleTimeoutUnit());
     this.connectionTimeout = MILLISECONDS.convert(poolOptions.getConnectionTimeout(), poolOptions.getConnectionTimeoutUnit());
     this.maxLifetime = MILLISECONDS.convert(poolOptions.getMaxLifetime(), poolOptions.getMaxLifetimeUnit());
-    this.cleanerPeriod = poolOptions.getPoolCleanerPeriod();
+    this.refreshPeriod = poolOptions.getRefreshPeriod().toMillis();
     this.timerID = -1L;
     this.pipelined = pipelined;
     this.vertx = vertx;
@@ -105,27 +105,27 @@ public class PoolImpl extends SqlClientBase implements PoolInternal {
   }
 
   public Pool init() {
-    if ((idleTimeout > 0 || maxLifetime > 0) && cleanerPeriod > 0) {
-      synchronized (this) {
-        timerID = vertx.setTimer(cleanerPeriod, id -> {
-          runEviction();
-        });
-      }
+    // The periodic refresh performs all the pool maintenance tasks: it reaps the stale connections and times
+    // out the expired connection waiters
+    synchronized (this) {
+      timerID = vertx.setTimer(refreshPeriod, id -> {
+        refresh();
+      });
     }
     return this;
   }
 
-  private void runEviction() {
+  private void refresh() {
     synchronized (this) {
       if (timerID == -1) {
         // Cancelled
         return;
       }
-      timerID = vertx.setTimer(cleanerPeriod, id -> {
-        runEviction();
+      timerID = vertx.setTimer(refreshPeriod, id -> {
+        refresh();
       });
     }
-    pool.evict();
+    pool.refresh();
   }
 
   @Override
