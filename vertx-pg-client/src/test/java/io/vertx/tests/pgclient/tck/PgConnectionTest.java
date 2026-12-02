@@ -11,6 +11,7 @@
 
 package io.vertx.tests.pgclient.tck;
 
+import io.netty.util.internal.PlatformDependent;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.sqlclient.spi.DatabaseMetadata;
@@ -18,6 +19,8 @@ import io.vertx.tests.pgclient.junit.ContainerPgRule;
 import io.vertx.tests.sqlclient.tck.ConnectionTestBase;
 import org.junit.ClassRule;
 import org.junit.runner.RunWith;
+
+import static org.junit.Assume.assumeFalse;
 
 @RunWith(VertxUnitRunner.class)
 public class PgConnectionTest extends ConnectionTestBase {
@@ -35,6 +38,22 @@ public class PgConnectionTest extends ConnectionTestBase {
   public void tearDown(TestContext ctx) {
     connector.close();
     super.tearDown(ctx);
+  }
+
+  @Override
+  public void testCloseWithQueryInProgress(TestContext ctx) {
+    // Skipped on Windows: the podman/WSL2 port-forwarding proxy tears the connection on the
+    // TCP half-close sent by PgEncoder after Terminate, losing in-flight server responses
+    assumeFalse(PlatformDependent.isWindows());
+    super.testCloseWithQueryInProgress(ctx);
+  }
+
+  @Override
+  public void testCloseWithErrorInProgress(TestContext ctx) {
+    // Skipped on Windows: the podman/WSL2 port-forwarding proxy tears the connection on the
+    // TCP half-close sent by PgEncoder after Terminate, losing in-flight server responses
+    assumeFalse(PlatformDependent.isWindows());
+    super.testCloseWithErrorInProgress(ctx);
   }
 
   @Override

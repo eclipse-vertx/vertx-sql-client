@@ -57,9 +57,9 @@ public abstract class OracleGeneratedKeysTestBase extends OracleTestBase {
     "    localDateTime  TIMESTAMP                DEFAULT timestamp '2018-11-04 00:00:00'        NOT NULL,\n" +
     "    inte           NUMBER(10)               DEFAULT 42                                     NOT NULL,\n" +
     "    longe          NUMBER(19)               DEFAULT 84                                     NOT NULL,\n" +
-    "    floate         BINARY_FLOAT             DEFAULT '42.42'                                NOT NULL,\n" +
-    "    doublee        BINARY_DOUBLE            DEFAULT '84.84'                                NOT NULL,\n" +
-    "    bigDecimal     NUMBER(3, 1)             DEFAULT '4.2'                                  NOT NULL,\n" +
+    "    floate         BINARY_FLOAT             DEFAULT 42.42                                NOT NULL,\n" +
+    "    doublee        BINARY_DOUBLE            DEFAULT 84.84                                NOT NULL,\n" +
+    "    bigDecimal     NUMBER(3, 1)             DEFAULT 4.2                                  NOT NULL,\n" +
     "    offsetDateTime TIMESTAMP WITH TIME ZONE DEFAULT timestamp '2019-11-04 00:00:00 +01:02' NOT NULL,\n" +
     "    PRIMARY KEY (id)\n" +
     ")";
