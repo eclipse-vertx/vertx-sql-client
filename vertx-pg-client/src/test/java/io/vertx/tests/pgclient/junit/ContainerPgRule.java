@@ -217,7 +217,7 @@ public class ContainerPgRule extends ExternalResource {
     }
   }
 
-  private static class ServerContainer<SELF extends ServerContainer<SELF>> extends GenericContainer<SELF> {
+  static class ServerContainer<SELF extends ServerContainer<SELF>> extends GenericContainer<SELF> {
 
     public ServerContainer(String dockerImageName) {
       super(dockerImageName);

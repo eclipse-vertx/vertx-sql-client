@@ -135,6 +135,7 @@
                 <PGUSER>test_user</PGUSER>
                 <PGPASSWORD>test_password</PGPASSWORD>
                 <PGSSLMODE>require</PGSSLMODE>
+                <PGVECTORTYPEENABLED>true</PGVECTORTYPEENABLED>
               </environmentVariables>
             </configuration>
           </execution>

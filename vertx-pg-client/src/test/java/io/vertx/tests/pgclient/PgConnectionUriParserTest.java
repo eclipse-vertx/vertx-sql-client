@@ -324,6 +324,35 @@ public class PgConnectionUriParserTest {
   }
 
   @Test
+  public void testParsingParameterVectorTypeEnabled() {
+    uri = "postgresql://?host=localhost&vector_type_enabled=true";
+
+    actualParsedResult = parse(uri);
+
+    expectedParsedResult = new JsonObject()
+      .put("host", "localhost")
+      .put("vectorTypeEnabled", true);
+
+    assertEquals(expectedParsedResult, actualParsedResult);
+
+    uri = "postgresql://?host=localhost&VECTOR_TYPE_ENABLED=FALSE";
+
+    actualParsedResult = parse(uri);
+
+    expectedParsedResult = new JsonObject()
+      .put("host", "localhost")
+      .put("vectorTypeEnabled", false);
+
+    assertEquals(expectedParsedResult, actualParsedResult);
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testParsingInvalidVectorTypeEnabled() {
+    uri = "postgresql://?vector_type_enabled=yes";
+    parse(uri);
+  }
+
+  @Test
   public void testParsingProperties() {
     uri = "postgresql://?application_name=myapp&search_path=myschema";
 

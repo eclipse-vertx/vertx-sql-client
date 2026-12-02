@@ -21,38 +21,48 @@ import io.netty.channel.ChannelPipeline;
 import io.netty.handler.codec.DecoderException;
 import io.vertx.core.*;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.internal.ContextInternal;
+import io.vertx.core.internal.logging.Logger;
+import io.vertx.core.internal.logging.LoggerFactory;
+import io.vertx.core.internal.net.NetSocketInternal;
 import io.vertx.core.net.ClientSSLOptions;
 import io.vertx.core.spi.metrics.ClientMetrics;
-import io.vertx.core.internal.ContextInternal;
-import io.vertx.core.internal.net.NetSocketInternal;
 import io.vertx.pgclient.ChannelBinding;
 import io.vertx.pgclient.PgConnectOptions;
 import io.vertx.pgclient.PgException;
-import io.vertx.pgclient.impl.codec.ExtendedQueryPgCommandMessage;
-import io.vertx.pgclient.impl.codec.NoticeResponse;
-import io.vertx.pgclient.impl.codec.PgCodec;
-import io.vertx.pgclient.impl.codec.PgCommandMessage;
-import io.vertx.pgclient.impl.codec.TxStatusEvent;
+import io.vertx.pgclient.impl.codec.*;
+import io.vertx.sqlclient.PropertyKind;
+import io.vertx.sqlclient.Row;
 import io.vertx.sqlclient.codec.CommandMessage;
 import io.vertx.sqlclient.codec.SocketConnectionBase;
-import io.vertx.sqlclient.spi.connection.Connection;
 import io.vertx.sqlclient.internal.PreparedStatement;
 import io.vertx.sqlclient.internal.QueryResultHandler;
+import io.vertx.sqlclient.internal.RowDescriptorBase;
 import io.vertx.sqlclient.spi.DatabaseMetadata;
-import io.vertx.sqlclient.spi.protocol.CommandBase;
-import io.vertx.sqlclient.spi.protocol.ExtendedQueryCommand;
-import io.vertx.sqlclient.spi.protocol.InitCommand;
-import io.vertx.sqlclient.spi.protocol.SavepointCommand;
-import io.vertx.sqlclient.spi.protocol.SimpleQueryCommand;
-import io.vertx.sqlclient.spi.protocol.TxCommand;
+import io.vertx.sqlclient.spi.connection.Connection;
+import io.vertx.sqlclient.spi.protocol.*;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
+import java.util.stream.Collector;
+import java.util.stream.Collectors;
 
 /**
  * @author <a href="mailto:julien@julienviet.com">Julien Viet</a>
  */
 public class PgSocketConnection extends SocketConnectionBase {
+
+  private static final Logger logger = LoggerFactory.getLogger(PgSocketConnection.class);
+
+  private static final List<String> VECTOR_TYPE_NAMES = List.of("vector", "halfvec", "sparsevec");
+
+  // Only the types that are members of the pgvector extension
+  private static final String VECTOR_OIDS_QUERY = "SELECT t.typname, t.oid FROM pg_type t " +
+    "JOIN pg_depend d ON d.classid = 'pg_type'::regclass AND d.objid = t.oid AND d.deptype = 'e' " +
+    "JOIN pg_extension e ON d.refclassid = 'pg_extension'::regclass AND e.oid = d.refobjid " +
+    "WHERE e.extname = 'vector' AND t.typname IN ('vector', 'halfvec', 'sparsevec')";
 
   private PgCodec codec;
   private final boolean useLayer7Proxy;
@@ -88,12 +98,65 @@ public class PgSocketConnection extends SocketConnectionBase {
     super.init();
   }
 
-  // TODO RETURN FUTURE ???
   Future<Connection> sendStartupMessage(String username, String password, String database, Map<String, String> properties) {
     InitCommand cmd = new InitCommand(this, username, password, database, properties);
     Promise<Connection> promise = context.promise();
     schedule(cmd, promise);
-    return promise.future();
+    Future<Connection> future = promise.future();
+    if (connectOptions.isVectorTypeEnabled()) {
+      future = future.compose(conn -> discoverVectorOids().map(conn));
+    }
+    return future;
+  }
+
+  /**
+   * Discover the OIDs of the pgvector types, they are assigned when the extension is created.
+   * When the extension is not installed, no OID is found and the vector types are not available on this connection.
+   */
+  private Future<Void> discoverVectorOids() {
+    // An OID is an unsigned 32 bits integer, the simple query protocol returns it as text
+    Collector<Row, ?, Map<String, Integer>> collector = Collectors.toMap(row -> row.getString(0), row -> (int) Long.parseLong(row.getString(1)));
+    VectorOidsHandler handler = new VectorOidsHandler();
+    SimpleQueryCommand<Map<String, Integer>> cmd = new SimpleQueryCommand<>(VECTOR_OIDS_QUERY, false, false, collector, handler);
+    Promise<Boolean> promise = context.promise();
+    schedule(cmd, promise);
+    return promise.future().andThen(ar -> {
+      if (ar.succeeded()) {
+        codec.setVectorOids(handler.oids);
+        warnMissingVectorTypes(handler.oids);
+      } else {
+        // The connection is already established, nobody else will close it when the connection attempt fails
+        socket.close();
+      }
+    }).mapEmpty();
+  }
+
+  private static void warnMissingVectorTypes(Map<String, Integer> oids) {
+    List<String> missing = new ArrayList<>(VECTOR_TYPE_NAMES.size());
+    for (String name : VECTOR_TYPE_NAMES) {
+      if (!oids.containsKey(name)) {
+        missing.add(name);
+      }
+    }
+    if (!missing.isEmpty()) {
+      logger.warn("The pgvector types " + String.join(", ", missing) + " were not found in the database");
+    }
+  }
+
+  private static class VectorOidsHandler implements QueryResultHandler<Map<String, Integer>> {
+
+    Map<String, Integer> oids = Map.of();
+
+    @Override
+    public <V> void addProperty(PropertyKind<V> property, V value) {
+    }
+
+    @Override
+    public void handleResult(int updatedCount, int size, RowDescriptorBase desc, Map<String, Integer> result, Throwable failure) {
+      if (failure == null && result != null) {
+        oids = result;
+      }
+    }
   }
 
   Future<Void> sendCancelRequestMessage(int processId, int secretKey) {

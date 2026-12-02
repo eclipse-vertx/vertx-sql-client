@@ -187,6 +187,9 @@ public class PgConnectionUriParser {
           case "channel_binding":
             configuration.put("channelBinding", ChannelBinding.of(value));
             break;
+          case "vector_type_enabled":
+            configuration.put("vectorTypeEnabled", parseBoolean(key, value));
+            break;
           default:
             properties.put(key, value);
             break;
@@ -196,6 +199,15 @@ public class PgConnectionUriParser {
     if (!properties.isEmpty()) {
       configuration.put("properties", properties);
     }
+  }
+
+  private static boolean parseBoolean(String key, String value) {
+    if (value.equalsIgnoreCase("true")) {
+      return true;
+    } else if (value.equalsIgnoreCase("false")) {
+      return false;
+    }
+    throw new IllegalArgumentException("The parameter " + key + " must be true or false");
   }
 
   private static void parseNetLocationValue(String hostValue, JsonObject configuration) {

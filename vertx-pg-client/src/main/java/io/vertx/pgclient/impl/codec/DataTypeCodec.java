@@ -27,7 +27,10 @@ import io.vertx.core.json.Json;
 import io.vertx.pgclient.data.*;
 import io.vertx.pgclient.impl.util.UTF8StringEndDetector;
 import io.vertx.sqlclient.Tuple;
+import io.vertx.sqlclient.data.FloatVector;
+import io.vertx.sqlclient.data.HalfFloatVector;
 import io.vertx.sqlclient.data.Numeric;
+import io.vertx.sqlclient.data.SparseFloatVector;
 import io.vertx.sqlclient.impl.Utils;
 
 import java.math.BigDecimal;
@@ -361,6 +364,15 @@ public class DataTypeCodec {
       case CIDR:
         binaryEncodeCidr((Cidr) value, buff);
         break;
+      case VECTOR:
+        binaryEncodeVECTOR((FloatVector) value, buff);
+        break;
+      case HALFVEC:
+        binaryEncodeHALFVEC((HalfFloatVector) value, buff);
+        break;
+      case SPARSEVEC:
+        binaryEncodeSPARSEVEC((SparseFloatVector) value, buff);
+        break;
       default:
         logger.debug("Data type " + id + " does not support binary encoding");
         defaultEncodeBinary(value, buff);
@@ -500,6 +512,15 @@ public class DataTypeCodec {
         return binaryDecodeArray(MONEY_ARRAY_FACTORY, DataType.MONEY, index, len, buff);
       case CIDR:
         return binaryDecodeCidr(index, len, buff);
+      case BIT:
+      case VARBIT:
+        return binaryDecodeBIT(index, len, buff);
+      case VECTOR:
+        return binaryDecodeVECTOR(index, len, buff);
+      case HALFVEC:
+        return binaryDecodeHALFVEC(index, len, buff);
+      case SPARSEVEC:
+        return binaryDecodeSPARSEVEC(index, len, buff);
       default:
         logger.debug("Data type " + id + " does not support binary decoding");
         return defaultDecodeBinary(index, len, buff);
@@ -642,6 +663,12 @@ public class DataTypeCodec {
         return textDecodeArray(MONEY_ARRAY_FACTORY, DataType.MONEY, index, len, buff);
       case CIDR:
         return textDecodeCidr(index, len, buff);
+      case VECTOR:
+        return FloatVector.create(textdecodeTEXT(index, len, buff));
+      case HALFVEC:
+        return HalfFloatVector.create(textdecodeTEXT(index, len, buff));
+      case SPARSEVEC:
+        return textDecodeSPARSEVEC(index, len, buff);
       default:
         return defaultDecodeText(index, len, buff);
     }
@@ -1781,6 +1808,170 @@ public class DataTypeCodec {
     buff.writeByte(0); // INET
     buff.writeByte(data.length);
     buff.writeBytes(data);
+  }
+
+  /**
+   * Decode the binary representation of {@code bit} and {@code varbit}: an {@code int32} bit length followed by the
+   * packed bits, the raw value is returned as is so the bit length is not lost.
+   */
+  private static Buffer binaryDecodeBIT(int index, int len, ByteBuf buff) {
+    return binaryDecodeBYTEA(index, len, buff);
+  }
+
+  private static void binaryEncodeVECTOR(FloatVector value, ByteBuf buff) {
+    float[] values = value.toFloatArray();
+    buff.writeShort(values.length);
+    buff.writeShort(0);
+    for (float f : values) {
+      buff.writeFloat(f);
+    }
+  }
+
+  private static FloatVector binaryDecodeVECTOR(int index, int len, ByteBuf buff) {
+    int dimensions = buff.getUnsignedShort(index);
+    float[] values = new float[dimensions];
+    int pos = index + 4;
+    for (int i = 0; i < dimensions; i++) {
+      values[i] = buff.getFloat(pos);
+      pos += 4;
+    }
+    return FloatVector.create(values);
+  }
+
+  private static void binaryEncodeHALFVEC(HalfFloatVector value, ByteBuf buff) {
+    float[] values = value.toFloatArray();
+    buff.writeShort(values.length);
+    buff.writeShort(0);
+    for (float f : values) {
+      buff.writeShort(floatToHalf(f));
+    }
+  }
+
+  private static HalfFloatVector binaryDecodeHALFVEC(int index, int len, ByteBuf buff) {
+    int dimensions = buff.getUnsignedShort(index);
+    float[] values = new float[dimensions];
+    int pos = index + 4;
+    for (int i = 0; i < dimensions; i++) {
+      values[i] = halfToFloat(buff.getUnsignedShort(pos));
+      pos += 2;
+    }
+    return HalfFloatVector.create(values);
+  }
+
+  private static void binaryEncodeSPARSEVEC(SparseFloatVector value, ByteBuf buff) {
+    int[] indices = value.indices();
+    float[] values = value.values();
+    buff.writeInt(value.dimension());
+    buff.writeInt(indices.length);
+    buff.writeInt(0);
+    for (int index : indices) {
+      buff.writeInt(index);
+    }
+    for (float f : values) {
+      buff.writeFloat(f);
+    }
+  }
+
+  private static SparseFloatVector binaryDecodeSPARSEVEC(int index, int len, ByteBuf buff) {
+    int dimensions = buff.getInt(index);
+    int nnz = buff.getInt(index + 4);
+    int pos = index + 12;
+    int[] indices = new int[nnz];
+    for (int i = 0; i < nnz; i++) {
+      indices[i] = buff.getInt(pos);
+      pos += 4;
+    }
+    float[] values = new float[nnz];
+    for (int i = 0; i < nnz; i++) {
+      values[i] = buff.getFloat(pos);
+      pos += 4;
+    }
+    return SparseFloatVector.create(dimensions, indices, values);
+  }
+
+  /**
+   * Decode the text representation of a {@code sparsevec}, e.g. {@code {1:0.5,100:-0.25}/65535}, indices are one-based.
+   */
+  private static SparseFloatVector textDecodeSPARSEVEC(int index, int len, ByteBuf buff) {
+    String s = textdecodeTEXT(index, len, buff).trim();
+    int slash = s.lastIndexOf('/');
+    if (slash < 0 || !s.startsWith("{") || s.charAt(slash - 1) != '}') {
+      throw new DecoderException("Invalid sparsevec value: " + s);
+    }
+    try {
+      int dimensions = Integer.parseInt(s.substring(slash + 1).trim());
+      String body = s.substring(1, slash - 1).trim();
+      if (body.isEmpty()) {
+        return SparseFloatVector.create(dimensions, new int[0], new float[0]);
+      }
+      String[] entries = body.split(",");
+      int[] indices = new int[entries.length];
+      float[] values = new float[entries.length];
+      for (int i = 0; i < entries.length; i++) {
+        String entry = entries[i];
+        int colon = entry.indexOf(':');
+        indices[i] = Integer.parseInt(entry.substring(0, colon).trim()) - 1;
+        values[i] = Float.parseFloat(entry.substring(colon + 1).trim());
+      }
+      return SparseFloatVector.create(dimensions, indices, values);
+    } catch (RuntimeException e) {
+      throw new DecoderException("Invalid sparsevec value: " + s, e);
+    }
+  }
+
+  private static float halfToFloat(int half) {
+    int sign = (half & 0x8000) << 16;
+    int exponent = (half >>> 10) & 0x1f;
+    int mantissa = half & 0x3ff;
+    if (exponent == 0) {
+      // Zero or subnormal: mantissa * 2^-24
+      float value = mantissa * (1f / (1 << 24));
+      return sign != 0 ? -value : value;
+    } else if (exponent == 0x1f) {
+      // Infinity or NaN
+      return Float.intBitsToFloat(sign | 0x7f800000 | (mantissa << 13));
+    }
+    return Float.intBitsToFloat(sign | ((exponent + 112) << 23) | (mantissa << 13));
+  }
+
+  private static int floatToHalf(float value) {
+    int bits = Float.floatToRawIntBits(value);
+    int sign = (bits >>> 16) & 0x8000;
+    int floatExponent = (bits >>> 23) & 0xff;
+    int mantissa = bits & 0x7fffff;
+    if (floatExponent == 0xff) {
+      // Infinity or NaN
+      return sign | 0x7c00 | (mantissa != 0 ? 0x200 | (mantissa >>> 13) : 0);
+    }
+    int exponent = floatExponent - 127 + 15;
+    if (exponent >= 0x1f) {
+      // Overflow to infinity
+      return sign | 0x7c00;
+    }
+    int half;
+    int remainder;
+    int halfway;
+    if (exponent <= 0) {
+      if (exponent < -10) {
+        // Underflow to zero
+        return sign;
+      }
+      // Subnormal
+      mantissa |= 0x800000;
+      int shift = 14 - exponent;
+      half = mantissa >>> shift;
+      remainder = mantissa & ((1 << shift) - 1);
+      halfway = 1 << (shift - 1);
+    } else {
+      half = (exponent << 10) | (mantissa >>> 13);
+      remainder = mantissa & 0x1fff;
+      halfway = 0x1000;
+    }
+    // Round to nearest even, a carry propagates into the exponent which is the expected result
+    if (remainder > halfway || (remainder == halfway && (half & 1) != 0)) {
+      half++;
+    }
+    return sign | half;
   }
 
   private static Cidr textDecodeCidr(int index, int len, ByteBuf buff) {

@@ -360,7 +360,16 @@ final class PgEncoder extends ChannelOutboundHandlerAdapter {
     return length;
   }
 
-  private static void renderParse(String sql, byte[] statement, DataType[] parameterTypes, ByteBuf out) {
+  private int parameterTypeOid(DataType type) {
+    if (type.isVectorType()) {
+      // The pgvector OIDs are discovered per connection, 0 lets the server infer the type when it is not available
+      Integer oid = codec.vectorOid(type);
+      return oid != null ? oid : 0;
+    }
+    return type.id;
+  }
+
+  private void renderParse(String sql, byte[] statement, DataType[] parameterTypes, ByteBuf out) {
     int pos = out.writerIndex();
     out.writeByte(PARSE);
     out.writeInt(0);
@@ -372,7 +381,7 @@ final class PgEncoder extends ChannelOutboundHandlerAdapter {
     } else {
       out.writeShort(parameterTypes.length);
       for (DataType parameterType : parameterTypes) {
-        out.writeInt(parameterType.id);
+        out.writeInt(parameterTypeOid(parameterType));
       }
     }
     out.setInt(pos + 1, out.writerIndex() - pos - 1);

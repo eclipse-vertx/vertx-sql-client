@@ -23,8 +23,8 @@ import io.netty.buffer.CompositeByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
 import io.netty.util.ByteProcessor;
-import io.vertx.pgclient.impl.util.Util;
 import io.vertx.pgclient.impl.Notification;
+import io.vertx.pgclient.impl.util.Util;
 import io.vertx.sqlclient.codec.CommandResponse;
 
 /**
@@ -249,7 +249,7 @@ class PgDecoder extends ChannelInboundHandlerAdapter {
         fieldName,
         tableOID,
         columnAttributeNumber,
-        DataType.valueOf(typeOID),
+        codec.dataType(typeOID),
         typeSize,
         typeModifier,
         DataFormat.valueOf(textOrBinary)
@@ -471,7 +471,7 @@ class PgDecoder extends ChannelInboundHandlerAdapter {
   private void decodeParameterDescription(ByteBuf in) {
     DataType[] paramDataTypes = new DataType[in.readUnsignedShort()];
     for (int c = 0; c < paramDataTypes.length; ++c) {
-      paramDataTypes[c] = DataType.valueOf(in.readInt());
+      paramDataTypes[c] = codec.dataType(in.readInt());
     }
     codec.peek().handleParameterDescription(new PgParamDesc(paramDataTypes));
   }
