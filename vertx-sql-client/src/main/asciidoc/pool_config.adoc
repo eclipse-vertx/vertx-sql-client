@@ -31,14 +31,8 @@ connection acquisitions.
 
 NOTE: the refresh period bounds the resolution of the connection timeout
 ({@link io.vertx.sqlclient.PoolOptions#setConnectionTimeout}): an acquisition times out on the first refresh
-following its deadline.
-
-=== Pool metrics
-
-The pool reports the number of pending connection requests to the Vert.x metrics SPI.
-
-NOTE: a request is accounted as pending only while it actually waits for a connection, a request satisfied
-immediately by the pool is not reported.
+following its deadline. The default refresh period (100 ms) is small enough for any meaningful connection
+timeout.
 
 === Dynamic connection configuration
 
