@@ -176,6 +176,7 @@
             <id>env-test</id>
             <goals>
               <goal>integration-test</goal>
+              <goal>verify</goal>
             </goals>
             <phase>integration-test</phase>
             <configuration>
@@ -196,6 +197,7 @@
             <id>missing-scram-test</id>
             <goals>
               <goal>integration-test</goal>
+              <goal>verify</goal>
             </goals>
             <phase>integration-test</phase>
             <configuration>
