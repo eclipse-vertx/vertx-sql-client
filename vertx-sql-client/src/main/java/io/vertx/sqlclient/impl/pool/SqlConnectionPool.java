@@ -81,10 +81,32 @@ public class SqlConnectionPool {
     if (afterAcquire != null && beforeRecycle == null) {
       throw new IllegalArgumentException("afterAcquire and beforeRecycle hooks must be both not null");
     }
+    Function<ContextInternal, ContextInternal> contextProvider;
+    if (eventLoopSize > 0) {
+      EventLoop[] loops = new EventLoop[eventLoopSize];
+      for (int i = 0; i < eventLoopSize; i++) {
+        loops[i] = vertx.nettyEventLoopGroup().next();
+      }
+      contextProvider = new Function<>() {
+        int idx = 0;
+
+        @Override
+        public ContextInternal apply(ContextInternal contextInternal) {
+          EventLoop loop = loops[idx++];
+          if (idx == loops.length) {
+            idx = 0;
+          }
+          return vertx.contextBuilder().withEventLoop(loop).build();
+        }
+      };
+    } else {
+      contextProvider = ctx -> ctx.owner().contextBuilder().withEventLoop(ctx.nettyEventLoop()).build();
+    }
     this.pool = DefaultConnectionPool.builder(connector)
       .withMaxSizes(new int[]{maxSize})
       .withMaxWaiters(maxWaitQueueSize)
       .withConnectionChecker(conn -> !conn.shouldEvict(System.currentTimeMillis()))
+      .withContextProvider(contextProvider)
       .build();
     this.connectionFactory = connectionFactory;
     this.metrics = metrics;
@@ -97,27 +119,6 @@ public class SqlConnectionPool {
     this.connectionProvider = context -> connectionFactory.connect(context, optionsProvider.get());
     this.afterAcquire = afterAcquire;
     this.beforeRecycle = beforeRecycle;
-
-    if (eventLoopSize > 0) {
-      EventLoop[] loops = new EventLoop[eventLoopSize];
-      for (int i = 0; i < eventLoopSize; i++) {
-        loops[i] = vertx.nettyEventLoopGroup().next();
-      }
-      pool.contextProvider(new Function<>() {
-        int idx = 0;
-
-        @Override
-        public ContextInternal apply(ContextInternal contextInternal) {
-          EventLoop loop = loops[idx++];
-          if (idx == loops.length) {
-            idx = 0;
-          }
-          return vertx.contextBuilder().withEventLoop(loop).build();
-        }
-      });
-    } else {
-      pool.contextProvider(ctx -> ctx.owner().contextBuilder().withEventLoop(ctx.nettyEventLoop()).build());
-    }
   }
 
   private final PoolConnector<PooledConnection> connector = new PoolConnector<>() {
@@ -140,11 +141,6 @@ public class SqlConnectionPool {
           return Future.failedFuture(NetSocketInternal.CLOSED_EXCEPTION);
         }
       });
-    }
-
-    public boolean isValid(PooledConnection connection) {
-      // The pool relies on the connection checker configured in the builder
-      throw new UnsupportedOperationException();
     }
 
     @Override
