@@ -393,31 +393,32 @@ class PgDecoder extends ChannelInboundHandlerAdapter {
       // protocol error: fail the connection instead of dispatching it to an unrelated command.
       throw new UnsupportedOperationException("Unexpected Authentication message (type " + type + ") received outside the authentication exchange");
     }
+    InitPgCommandMessage init = (InitPgCommandMessage) pending;
     switch (type) {
       case PgProtocolConstants.AUTHENTICATION_TYPE_OK: {
-        pending.handleAuthenticationOk();
+        init.handleAuthenticationOk();
         break;
       }
       case PgProtocolConstants.AUTHENTICATION_TYPE_MD5_PASSWORD: {
         byte[] salt = new byte[4];
         in.readBytes(salt);
-        pending.handleAuthenticationMD5Password(salt);
+        init.handleAuthenticationMD5Password(salt);
         break;
       }
       case PgProtocolConstants.AUTHENTICATION_TYPE_CLEARTEXT_PASSWORD: {
-        pending.handleAuthenticationClearTextPassword();
+        init.handleAuthenticationClearTextPassword();
         break;
       }
       case PgProtocolConstants.AUTHENTICATION_TYPE_SASL: {
-        pending.handleAuthenticationSasl(in);
+        init.handleAuthenticationSasl(in);
         break;
       }
       case PgProtocolConstants.AUTHENTICATION_TYPE_SASL_CONTINUE: {
-        pending.handleAuthenticationSaslContinue(in);
+        init.handleAuthenticationSaslContinue(in);
         break;
       }
       case PgProtocolConstants.AUTHENTICATION_TYPE_SASL_FINAL: {
-        pending.handleAuthenticationSaslFinal(in);
+        init.handleAuthenticationSaslFinal(in);
         break;
       }
       case PgProtocolConstants.AUTHENTICATION_TYPE_KERBEROS_V5:

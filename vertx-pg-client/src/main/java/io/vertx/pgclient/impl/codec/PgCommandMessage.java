@@ -16,7 +16,6 @@
  */
 package io.vertx.pgclient.impl.codec;
 
-import io.netty.buffer.ByteBuf;
 import io.vertx.core.internal.logging.Logger;
 import io.vertx.core.internal.logging.LoggerFactory;
 import io.vertx.pgclient.PgException;
@@ -105,30 +104,6 @@ public abstract class PgCommandMessage<R, C extends CommandBase<R>> extends Comm
 
   void handleCommandComplete(int updated) {
     logger.warn(getClass().getSimpleName() + " should handle message CommandComplete");
-  }
-
-  void handleAuthenticationMD5Password(byte[] salt) {
-    logger.warn(getClass().getSimpleName() + " should handle message AuthenticationMD5Password");
-  }
-
-  void handleAuthenticationSasl(ByteBuf in) {
-    logger.warn(getClass().getSimpleName() + " should handle message AuthenticationSasl");
-  }
-
-  void handleAuthenticationSaslContinue(ByteBuf in) {
-    logger.warn(getClass().getSimpleName() + " should handle message AuthenticationSaslContinue");
-  }
-
-  void handleAuthenticationSaslFinal(ByteBuf in) {
-    logger.warn(getClass().getSimpleName() + " should handle message AuthenticationSaslFinal");
-  }
-
-  void handleAuthenticationClearTextPassword() {
-    logger.warn(getClass().getSimpleName() + " should handle message AuthenticationClearTextPassword");
-  }
-
-  void handleAuthenticationOk() {
-    logger.warn(getClass().getSimpleName() + " should handle message AuthenticationOk");
   }
 
   void handleParameterStatus(String key, String value) {
