@@ -91,6 +91,73 @@ public abstract class PgConnectionTestBase extends PgClientTestBase<SqlConnectio
   }
 
   @Test
+  public void testProtocolErrorWithSupportedAuthType(TestContext ctx) {
+    Async async = ctx.async();
+    ProxyServer proxy = ProxyServer.create(vertx, options.getPort(), options.getHost());
+    CompletableFuture<Void> connected = new CompletableFuture<>();
+    proxy.proxyHandler(conn -> {
+      connected.thenAccept(v -> {
+        Buffer bogusMsg = Buffer.buffer();
+        bogusMsg.appendByte((byte) 'R'); // Authentication
+        bogusMsg.appendInt(0);
+        bogusMsg.appendInt(0);           // AuthenticationOk: a type the client supports
+        bogusMsg.setInt(1, bogusMsg.length() - 1);
+        conn.clientSocket().write(bogusMsg);
+      });
+      conn.connect();
+    });
+    proxy.listen(8080, "localhost", ctx.asyncAssertSuccess(v1 -> {
+      options.setPort(8080).setHost("localhost");
+      connector.accept(ctx.asyncAssertSuccess(conn -> {
+        AtomicInteger count = new AtomicInteger();
+        conn.exceptionHandler(err -> {
+          ctx.assertEquals(err.getClass(), UnsupportedOperationException.class);
+          count.incrementAndGet();
+        });
+        conn.closeHandler(v -> {
+          ctx.assertEquals(1, count.get());
+          async.complete();
+        });
+        connected.complete(null);
+      }));
+    }));
+  }
+
+  @Test
+  public void testProtocolErrorWithPendingQuery(TestContext ctx) {
+    Async async = ctx.async();
+    ProxyServer proxy = ProxyServer.create(vertx, options.getPort(), options.getHost());
+    CompletableFuture<Void> connected = new CompletableFuture<>();
+    proxy.proxyHandler(conn -> {
+      connected.thenAccept(v -> {
+        Buffer bogusMsg = Buffer.buffer();
+        bogusMsg.appendByte((byte) 'R'); // Authentication
+        bogusMsg.appendInt(0);
+        bogusMsg.appendInt(0);           // AuthenticationOk
+        bogusMsg.setInt(1, bogusMsg.length() - 1);
+        conn.clientSocket().write(bogusMsg);
+      });
+      conn.connect();
+    });
+    proxy.listen(8080, "localhost", ctx.asyncAssertSuccess(v1 -> {
+      options.setPort(8080).setHost("localhost");
+      connector.accept(ctx.asyncAssertSuccess(conn -> {
+        AtomicInteger count = new AtomicInteger();
+        conn.exceptionHandler(err -> {
+          ctx.assertEquals(err.getClass(), UnsupportedOperationException.class);
+          count.incrementAndGet();
+        });
+        conn.closeHandler(v -> {
+          ctx.assertEquals(1, count.get());
+          async.complete();
+        });
+        conn.query("SELECT pg_sleep(10)").execute(); // keep a non-init command in flight
+        connected.complete(null);
+      }));
+    }));
+  }
+
+  @Test
   public void testTx(TestContext ctx) {
     Async async = ctx.async();
     connector.accept(ctx.asyncAssertSuccess(conn -> {
