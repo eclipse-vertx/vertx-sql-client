@@ -387,6 +387,12 @@ class PgDecoder extends ChannelInboundHandlerAdapter {
   private void decodeAuthentication(ByteBuf in) {
     int type = in.readInt();
     PgCommandMessage<?, ?> pending = codec.peek();
+    if (!(pending instanceof InitPgCommandMessage)) {
+      // The backend sends Authentication messages only during the authentication exchange, when
+      // the init command is the pending command. Receiving one in any other situation is a
+      // protocol error: fail the connection instead of dispatching it to an unrelated command.
+      throw new UnsupportedOperationException("Unexpected Authentication message (type " + type + ") received outside the authentication exchange");
+    }
     switch (type) {
       case PgProtocolConstants.AUTHENTICATION_TYPE_OK: {
         pending.handleAuthenticationOk();
