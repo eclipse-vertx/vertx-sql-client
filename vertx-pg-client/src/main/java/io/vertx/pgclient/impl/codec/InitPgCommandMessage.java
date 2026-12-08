@@ -45,19 +45,16 @@ class InitPgCommandMessage extends PgCommandMessage<Connection, InitCommand> {
     encoder.writeStartupMessage(new StartupMessage(cmd.username(), cmd.database(), cmd.properties()));
   }
 
-  @Override
-  public void handleAuthenticationMD5Password(byte[] salt) {
+  void handleAuthenticationMD5Password(byte[] salt) {
     encoder.writePasswordMessage(new PasswordMessage(cmd.username(), cmd.password(), salt));
     encoder.flush();
   }
 
-  @Override
-  public void handleAuthenticationClearTextPassword() {
+  void handleAuthenticationClearTextPassword() {
     encoder.writePasswordMessage(new PasswordMessage(cmd.username(), cmd.password(), null));
     encoder.flush();
   }
 
-  @Override
   void handleAuthenticationSasl(ByteBuf in) {
     ScramAuthentication scramAuth = ScramAuthentication.INSTANCE;
     if (scramAuth == null) {
@@ -79,21 +76,17 @@ class InitPgCommandMessage extends PgCommandMessage<Connection, InitCommand> {
     }
   }
 
-  @Override
   void handleAuthenticationSaslContinue(ByteBuf in) {
     encoder.writeScramClientFinalMessage(new ScramClientFinalMessage(scramSession.receiveServerFirstMessage(in)));
     encoder.flush();
   }
 
-  @Override
   void handleAuthenticationSaslFinal(ByteBuf in) {
     scramSession.checkServerFinalMessage(in);
   }
 
-  @Override
-  public void handleAuthenticationOk() {
-//      handler.handle(Future.succeededFuture(conn));
-//      handler = null;
+  void handleAuthenticationOk() {
+    // Nothing to do: the connection is completed on ReadyForQuery
   }
 
   @Override
