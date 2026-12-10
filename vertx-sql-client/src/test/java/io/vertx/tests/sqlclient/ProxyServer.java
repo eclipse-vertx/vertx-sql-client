@@ -128,6 +128,10 @@ public class ProxyServer {
     server.listen(port, host).onComplete(ar -> completionHandler.handle(ar.mapEmpty()));
   }
 
+  public int actualPort() {
+    return server.actualPort();
+  }
+
   private void handle(NetSocket clientSocket) {
     clientSocket.pause();
     client.connect(port, host).onComplete(ar -> {
