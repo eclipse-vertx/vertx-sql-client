@@ -15,12 +15,16 @@ import io.netty.buffer.ByteBuf;
 import io.netty.buffer.CompositeByteBuf;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelInboundHandlerAdapter;
+import io.vertx.core.internal.logging.Logger;
+import io.vertx.core.internal.logging.LoggerFactory;
 import io.vertx.sqlclient.codec.CommandResponse;
 
 import static io.vertx.mysqlclient.impl.protocol.Packets.ERROR_PACKET_HEADER;
 import static io.vertx.mysqlclient.impl.protocol.Packets.PACKET_PAYLOAD_LENGTH_LIMIT;
 
 class MySQLDecoder extends ChannelInboundHandlerAdapter {
+
+  private static final Logger logger = LoggerFactory.getLogger(MySQLDecoder.class);
 
   private final MySQLCodec codec;
   private final int maxAllowedPacket;
@@ -42,8 +46,11 @@ class MySQLDecoder extends ChannelInboundHandlerAdapter {
       compositeByteBuf.addComponent(true, packet);
       if (compositeByteBuf.readableBytes() > maxAllowedPacket) {
         releaseMessage();
-        codec.poll();
-        ctx.fireChannelRead(CommandResponse.failure("MySQL reassembled message size exceeds limit of " + maxAllowedPacket + " bytes"));
+        if (codec.poll() != null) {
+          ctx.fireChannelRead(CommandResponse.failure("MySQL reassembled message size exceeds limit of " + maxAllowedPacket + " bytes"));
+        } else {
+          logger.warn("MySQL reassembled message size exceeds limit of " + maxAllowedPacket + " bytes, no command in flight");
+        }
         ctx.close();
         return;
       }
