@@ -350,9 +350,13 @@ public abstract class SocketConnectionBase implements Connection {
 
   protected void handleMessage(Object msg) {
     if (msg instanceof CommandResponse) {
-      inflight--;
-      CommandResponse resp =(CommandResponse) msg;
+      CommandResponse resp = (CommandResponse) msg;
       CommandMessage<?, ?> command = inflights.poll();
+      if (command == null) {
+        logger.warn("No command in flight for command response", resp.failure);
+        return;
+      }
+      inflight--;
       fire(resp, command.handler);
     } else if (msg instanceof InvalidCachedStatementEvent) {
       InvalidCachedStatementEvent event = (InvalidCachedStatementEvent) msg;
