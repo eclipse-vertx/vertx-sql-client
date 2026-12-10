@@ -14,6 +14,8 @@ package io.vertx.mysqlclient.impl.codec;
 import io.netty.channel.ChannelHandlerContext;
 import io.netty.channel.ChannelOutboundHandlerAdapter;
 import io.netty.channel.ChannelPromise;
+import io.vertx.core.impl.logging.Logger;
+import io.vertx.core.impl.logging.LoggerFactory;
 import io.vertx.mysqlclient.impl.MySQLSocketConnection;
 import io.vertx.mysqlclient.impl.command.*;
 import io.vertx.sqlclient.impl.command.*;
@@ -22,6 +24,7 @@ import java.nio.charset.Charset;
 
 class MySQLEncoder extends ChannelOutboundHandlerAdapter {
 
+  private static final Logger logger = LoggerFactory.getLogger(MySQLEncoder.class);
   private final MySQLCodec codec;
   ChannelHandlerContext chctx;
 
@@ -59,6 +62,10 @@ class MySQLEncoder extends ChannelOutboundHandlerAdapter {
 
   final void fireCommandResponse(CommandResponse<?> commandResponse) {
     CommandCodec<?, ?> c = codec.poll();
+    if (c == null) {
+      logger.warn("No command in flight for command response", commandResponse.toAsyncResult().cause());
+      return;
+    }
     commandResponse.cmd = (CommandBase) c.cmd;
     chctx.fireChannelRead(commandResponse);
   }
