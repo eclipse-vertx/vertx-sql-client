@@ -116,7 +116,6 @@ public enum DataType {
   POLYGON_ARRAY(1027, true, Polygon[].class, JDBCType.OTHER, DataTypeEstimator.POLYGON),
   CIRCLE(718, true, Circle.class, JDBCType.OTHER, DataTypeEstimator.CIRCLE),
   CIRCLE_ARRAY(719, true, Circle[].class, JDBCType.OTHER, DataTypeEstimator.CIRCLE),
-  HSTORE(33670, true, Object.class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
   OID(26, true, Object.class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
   OID_ARRAY(1028, true, Object[].class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
   VOID(2278, true, Object.class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
