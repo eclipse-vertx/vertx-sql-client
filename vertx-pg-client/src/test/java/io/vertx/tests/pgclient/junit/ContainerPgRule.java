@@ -16,6 +16,7 @@ import org.junit.rules.ExternalResource;
 import org.testcontainers.containers.BindMode;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.InternetProtocol;
+import org.testcontainers.containers.SelinuxContext;
 import org.testcontainers.containers.wait.strategy.LogMessageWaitStrategy;
 
 import java.io.File;
@@ -96,21 +97,21 @@ public class ContainerPgRule extends ExternalResource {
         .withTimes(2)
         .withStartupTimeout(Duration.of(60, ChronoUnit.SECONDS)))
       .withCommand("postgres", "-c", "fsync=off")
-      .withClasspathResourceMapping("create-postgres.sql", "/docker-entrypoint-initdb.d/create-postgres.sql", BindMode.READ_ONLY);
+      .withClasspathResourceMapping("create-postgres.sql", "/docker-entrypoint-initdb.d/create-postgres.sql", BindMode.READ_ONLY, SelinuxContext.SHARED);
 
     if (domainSocketMount != null) {
-      server = server.withFileSystemBind(domainSocketMount.getAbsolutePath(), "/run/postgresql");
+      server.addFileSystemBind(domainSocketMount.getAbsolutePath(), "/run/postgresql", BindMode.READ_WRITE, SelinuxContext.SHARED);
     }
 
     if (ssl) {
       server
-        .withClasspathResourceMapping("tls/server.crt", "/server.crt", BindMode.READ_ONLY)
-        .withClasspathResourceMapping("tls/server.key", "/server.key", BindMode.READ_ONLY)
-        .withClasspathResourceMapping("tls/ssl.sh", "/docker-entrypoint-initdb.d/ssl.sh", BindMode.READ_ONLY);
+        .withClasspathResourceMapping("tls/server.crt", "/server.crt", BindMode.READ_ONLY, SelinuxContext.SHARED)
+        .withClasspathResourceMapping("tls/server.key", "/server.key", BindMode.READ_ONLY, SelinuxContext.SHARED)
+        .withClasspathResourceMapping("tls/ssl.sh", "/docker-entrypoint-initdb.d/ssl.sh", BindMode.READ_ONLY, SelinuxContext.SHARED);
         if (forceSsl) {
           server
-            .withClasspathResourceMapping("tls/pg_hba.conf", "/tmp/pg_hba.conf", BindMode.READ_ONLY)
-            .withClasspathResourceMapping("tls/force_ssl.sh", "/docker-entrypoint-initdb.d/force_ssl.sh", BindMode.READ_ONLY);
+            .withClasspathResourceMapping("tls/pg_hba.conf", "/tmp/pg_hba.conf", BindMode.READ_ONLY, SelinuxContext.SHARED)
+            .withClasspathResourceMapping("tls/force_ssl.sh", "/docker-entrypoint-initdb.d/force_ssl.sh", BindMode.READ_ONLY, SelinuxContext.SHARED);
         }
     }
     if (System.getProperties().containsKey("containerFixedPort")) {
