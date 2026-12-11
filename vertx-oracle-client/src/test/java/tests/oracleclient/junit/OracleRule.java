@@ -15,6 +15,7 @@ import org.junit.rules.ExternalResource;
 import org.testcontainers.containers.BindMode;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.InternetProtocol;
+import org.testcontainers.containers.SelinuxContext;
 import org.testcontainers.containers.wait.strategy.Wait;
 
 import java.io.IOException;
@@ -70,7 +71,7 @@ public class OracleRule extends ExternalResource {
       .withEnv("APP_USER", USER)
       .withEnv("APP_USER_PASSWORD", PASSWORD)
       .withExposedPorts(PORT)
-      .withClasspathResourceMapping("tck/import.sql", "/container-entrypoint-initdb.d/import.sql", BindMode.READ_ONLY)
+      .withClasspathResourceMapping("tck/import.sql", "/container-entrypoint-initdb.d/import.sql", BindMode.READ_ONLY, SelinuxContext.SHARED)
       .withLogConsumer(of -> System.out.print("[ORACLE] " + of.getUtf8String()))
       .waitingFor(
         Wait.forLogMessage(".*DATABASE IS READY TO USE!.*\\n", 1)
