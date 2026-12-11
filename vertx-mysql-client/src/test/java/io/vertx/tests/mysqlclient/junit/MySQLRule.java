@@ -15,10 +15,7 @@ import io.netty.util.internal.PlatformDependent;
 import io.vertx.mysqlclient.MySQLConnectOptions;
 import io.vertx.mysqlclient.SslMode;
 import org.junit.rules.ExternalResource;
-import org.testcontainers.containers.BindMode;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.InternetProtocol;
-import org.testcontainers.containers.Network;
+import org.testcontainers.containers.*;
 import org.testcontainers.containers.wait.strategy.Wait;
 
 import java.io.File;
@@ -88,7 +85,7 @@ public class MySQLRule extends ExternalResource {
       })
       .withNetwork(network)
       .withNetworkAliases(networkAlias())
-      .withClasspathResourceMapping("init.sql", "/docker-entrypoint-initdb.d/init.sql", BindMode.READ_ONLY)
+      .withClasspathResourceMapping("init.sql", "/docker-entrypoint-initdb.d/init.sql", BindMode.READ_ONLY, SelinuxContext.SHARED)
       .waitingFor(Wait.forLogMessage(".*ready for connections.*\\n", databaseServerInfo.getDatabaseType() == DatabaseType.MariaDB ? 2 : 4));
 
     if (System.getProperties().containsKey("containerFixedPort")) {
@@ -103,14 +100,14 @@ public class MySQLRule extends ExternalResource {
       mysqldDir.setReadable(true, false);
       mysqldDir.setWritable(true, false);
       mysqldDir.setExecutable(true, false);
-      server.withFileSystemBind(mysqldDir.getAbsolutePath(), "/var/run/mysqld");
+      server.addFileSystemBind(mysqldDir.getAbsolutePath(), "/var/run/mysqld", BindMode.READ_WRITE, SelinuxContext.SHARED);
     }
 
     if (ssl) {
-      server.withClasspathResourceMapping("tls/conf", "/etc/mysql/conf.d", BindMode.READ_ONLY);
-      server.withClasspathResourceMapping("tls/files", "/etc/mysql/tls", BindMode.READ_ONLY);
+      server.withClasspathResourceMapping("tls/conf", "/etc/mysql/conf.d", BindMode.READ_ONLY, SelinuxContext.SHARED);
+      server.withClasspathResourceMapping("tls/files", "/etc/mysql/tls", BindMode.READ_ONLY, SelinuxContext.SHARED);
     } else {
-      server.withClasspathResourceMapping("tls/files", "/etc/mysql/tls", BindMode.READ_ONLY);
+      server.withClasspathResourceMapping("tls/files", "/etc/mysql/tls", BindMode.READ_ONLY, SelinuxContext.SHARED);
       server.withCommand(buildCmd());
     }
   }

@@ -17,6 +17,7 @@ import org.junit.rules.ExternalResource;
 import org.testcontainers.containers.Container.ExecResult;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.InternetProtocol;
+import org.testcontainers.containers.SelinuxContext;
 import org.testcontainers.containers.wait.strategy.Wait;
 
 import java.io.IOException;
@@ -137,7 +138,7 @@ public class MSSQLRule extends ExternalResource {
       .withEnv("ACCEPT_EULA", "Y")
       .withEnv("TZ", "UTC")
       .withEnv("SA_PASSWORD", PASSWORD)
-      .withClasspathResourceMapping("init.sql", INIT_SQL, READ_ONLY)
+      .withClasspathResourceMapping("init.sql", INIT_SQL, READ_ONLY, SelinuxContext.SHARED)
       .waitingFor(Wait.forLogMessage(".*The tempdb database has \\d+ data file\\(s\\).*\\n", 2));
 
     if (System.getProperties().containsKey("containerFixedPort")) {
@@ -147,9 +148,9 @@ public class MSSQLRule extends ExternalResource {
     }
     if (!isNullOrEmpty(config.mssqlConf)) {
       server
-        .withClasspathResourceMapping(config.mssqlConf, "/var/opt/mssql/mssql.conf", READ_ONLY)
-        .withClasspathResourceMapping("mssql.key", "/etc/ssl/certs/mssql.key", READ_ONLY)
-        .withClasspathResourceMapping("mssql.pem", "/etc/ssl/certs/mssql.pem", READ_ONLY);
+        .withClasspathResourceMapping(config.mssqlConf, "/var/opt/mssql/mssql.conf", READ_ONLY, SelinuxContext.SHARED)
+        .withClasspathResourceMapping("mssql.key", "/etc/ssl/certs/mssql.key", READ_ONLY, SelinuxContext.SHARED)
+        .withClasspathResourceMapping("mssql.pem", "/etc/ssl/certs/mssql.pem", READ_ONLY, SelinuxContext.SHARED);
     }
 
     // Workaround for SQL Server 2025 CPU topology bug (microsoft/mssql-docker#954)
@@ -157,9 +158,11 @@ public class MSSQLRule extends ExternalResource {
     // Limit container to a safe CPU count to avoid assertion failure in sosnumap.cpp
     if (serverVersion == ServerVersion.MSSQL_2025) {
       int safeCpuCount = calculateSafeCpuCount();
-      server.withCreateContainerCmdModifier(cmd ->
-        cmd.getHostConfig().withCpusetCpus("0-" + (safeCpuCount - 1))
-      );
+      if (safeCpuCount < Runtime.getRuntime().availableProcessors()) {
+        server.withCreateContainerCmdModifier(cmd ->
+          cmd.getHostConfig().withCpusetCpus("0-" + (safeCpuCount - 1))
+        );
+      }
     }
 
     server.start();

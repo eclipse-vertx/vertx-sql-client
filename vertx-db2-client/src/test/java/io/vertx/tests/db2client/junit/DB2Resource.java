@@ -20,6 +20,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.testcontainers.containers.BindMode;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.SelinuxContext;
 import org.testcontainers.containers.wait.strategy.LogMessageWaitStrategy;
 
 import java.time.Duration;
@@ -54,7 +55,7 @@ public class DB2Resource extends ExternalResource {
     .withEnv("TO_CREATE_SAMPLEDB", "false")
     .withEnv("REPODB", "false")
     .withEnv("IS_OSXFS", String.valueOf(PlatformDependent.isOsx()))
-    .withEnv("PERSISTENT_HOME", "true")
+    .withEnv("PERSISTENT_HOME", "false")
     .withEnv("HADR_ENABLED", "false")
     .withEnv("ETCD_ENDPOINT", "")
     .withEnv("ETCD_USERNAME", "")
@@ -62,10 +63,10 @@ public class DB2Resource extends ExternalResource {
     .withEnv("AUTOCONFIG", "false")
     .withEnv("ARCHIVE_LOGS", "false")
     .withExposedPorts(50000, 50001)
-    .withClasspathResourceMapping("tls/server/", "/certs/", BindMode.READ_ONLY)
-    .withClasspathResourceMapping("tls/01-db2_tls_setup.sh", "/var/custom/01-db2_tls_setup.sh", BindMode.READ_ONLY)
-    .withClasspathResourceMapping("init.sql", "/tmp/init.sql", BindMode.READ_ONLY)
-    .withClasspathResourceMapping("02-init-db.sh", "/var/custom/02-init-db.sh", BindMode.READ_ONLY)
+    .withClasspathResourceMapping("tls/server/", "/certs/", BindMode.READ_ONLY, SelinuxContext.SHARED)
+    .withClasspathResourceMapping("tls/01-db2_tls_setup.sh", "/var/custom/01-db2_tls_setup.sh", BindMode.READ_ONLY, SelinuxContext.SHARED)
+    .withClasspathResourceMapping("init.sql", "/tmp/init.sql", BindMode.READ_ONLY, SelinuxContext.SHARED)
+    .withClasspathResourceMapping("02-init-db.sh", "/var/custom/02-init-db.sh", BindMode.READ_ONLY, SelinuxContext.SHARED)
     .withLogConsumer(out -> logger.debug("[DB2] {}", out.getUtf8String()))
     .waitingFor(new LogMessageWaitStrategy()
       .withRegEx(".*DB2 DATABASE INITIALIZATION COMPLETE.*")
