@@ -35,6 +35,14 @@ public abstract class DriverBase<O extends SqlConnectOptions> implements Driver<
     this(discriminant, null, null);
   }
 
+  /**
+   * When closing a borrowed connection, a failure of {@code beforeRecycle} causes the pool
+   * to discard the connection and report the failure to the caller of {@code SqlConnection.close()}.
+   * For queries executed directly on the pool, the returned future fails with the cleanup
+   * failure if the query succeeded. If both fail, the query failure remains the primary cause.
+   * The pool adds the cleanup failure as a suppressed exception only if the two exceptions
+   * are distinct and the query exception has suppression enabled.
+   */
   public DriverBase(String discriminant, Function<Connection, Future<Void>> afterAcquire, Function<Connection, Future<Void>> beforeRecycle) {
     this.afterAcquire = afterAcquire;
     this.beforeRecycle = beforeRecycle;

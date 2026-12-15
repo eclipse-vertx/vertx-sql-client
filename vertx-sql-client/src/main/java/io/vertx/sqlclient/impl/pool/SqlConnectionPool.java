@@ -33,6 +33,7 @@ import io.vertx.sqlclient.spi.protocol.QueryCommandBase;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -145,7 +146,7 @@ public class SqlConnectionPool {
 
     @Override
     public void close(PooledConnection connection) {
-      connection.close(Promise.promise());
+      connection.closePhysical();
     }
   };
 
@@ -224,8 +225,7 @@ public class SqlConnectionPool {
     pool.close((res, err) -> {
       if (err == null) {
         List<Future<Void>> results = res.stream()
-          .map(connection -> connection
-            .compose(pooled -> Future.<Void>future(p -> pooled.conn.close(pooled, p))))
+          .map(connection -> connection.compose(PooledConnection::closePhysical))
           .collect(Collectors.toList());
         Future
           .join(results)
@@ -243,6 +243,8 @@ public class SqlConnectionPool {
     private final ConnectionFactory factory;
     final Connection conn;
     private final PoolConnector.Listener listener;
+    private final AtomicBoolean removed = new AtomicBoolean();
+    private Future<Void> physicalClose;
     private ConnectionContext holder;
     private Promise<ConnectResult<PooledConnection>> poolCallback;
     Lease<PooledConnection> lease;
@@ -338,8 +340,22 @@ public class SqlConnectionPool {
     /**
      * Close the underlying connection
      */
-    private void close(Promise<Void> promise) {
-      conn.close(this, promise);
+    private Future<Void> closePhysical() {
+      Promise<Void> promise;
+      synchronized (this) {
+        if (physicalClose != null) {
+          return physicalClose;
+        }
+        // Publish the future before calling the driver, which may call handleClosed inline.
+        promise = Promise.promise();
+        physicalClose = promise.future();
+      }
+      try {
+        conn.close(this, promise);
+      } catch (Throwable t) {
+        promise.tryFail(t);
+      }
+      return promise.future();
     }
 
     void refresh() {
@@ -378,25 +394,41 @@ public class SqlConnectionPool {
           resultHandler.complete(new ConnectResult<>(this, pipelined ? conn.pipeliningLimit() : 1, 0));
           return;
         }
-        if (beforeRecycle == null) {
-          cleanup(promise);
-        } else {
-          beforeRecycle.apply(lease.get().conn).onComplete(ar -> cleanup(promise));
-        }
+        Lease<PooledConnection> current = lease;
+        lease = null;
+        cleanup(current, timerMetric, promise);
       }
     }
 
-    private void cleanup(Completable<Void> promise) {
-      endMetric(timerMetric);
-      Lease<PooledConnection> l = this.lease;
-      this.lease = null;
+    void cleanup(Lease<PooledConnection> current, Object metric, Completable<Void> promise) {
+      if (beforeRecycle == null) {
+        recycle(current, metric, promise);
+      } else {
+        Future.succeededFuture(conn).compose(beforeRecycle).onComplete((v, failure) -> {
+          if (failure == null) {
+            recycle(current, metric, promise);
+          } else {
+            endMetric(metric);
+            discard(failure, promise);
+          }
+        });
+      }
+    }
+
+    private void recycle(Lease<PooledConnection> current, Object metric, Completable<Void> promise) {
+      endMetric(metric);
       refresh();
-      l.recycle();
+      current.recycle();
       promise.succeed();
     }
 
     @Override
     public void handleClosed() {
+      synchronized (this) {
+        if (physicalClose == null) {
+          physicalClose = Future.succeededFuture();
+        }
+      }
       if (holder != null) {
         holder.handleClosed();
       }
@@ -405,7 +437,30 @@ public class SqlConnectionPool {
         poolCallback = null;
         resultHandler.fail(NetSocketInternal.CLOSED_EXCEPTION);
       }
-      listener.onRemove();
+      remove();
+    }
+
+    private void remove() {
+      // A driver can signal handleClosed before its close future completes.
+      // Keep the slot visible to pool shutdown until discard finishes.
+      if (physicalClose.isComplete() && removed.compareAndSet(false, true)) {
+        listener.onRemove();
+      }
+    }
+
+    private void discard(Throwable failure, Completable<Void> promise) {
+      // Keep the lease until the driver closes the connection. A pipelined
+      // connection can still have spare capacity while this lease is held.
+      if (pipelined) {
+        listener.onConcurrencyChange(0);
+      }
+      closePhysical().onComplete((v, closeFailure) -> {
+        remove();
+        if (closeFailure != null && closeFailure != failure) {
+          failure.addSuppressed(closeFailure);
+        }
+        promise.fail(failure);
+      });
     }
 
     @Override
