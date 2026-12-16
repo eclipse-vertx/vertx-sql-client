@@ -12,14 +12,12 @@
 package io.vertx.tests.mssqlclient.data;
 
 import io.vertx.core.buffer.Buffer;
+import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
-import io.vertx.ext.unit.junit.Repeat;
-import io.vertx.ext.unit.junit.RepeatRule;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
-import io.vertx.tests.sqlclient.ColumnChecker;
 import io.vertx.sqlclient.Row;
 import io.vertx.sqlclient.Tuple;
-import org.junit.Rule;
+import io.vertx.tests.sqlclient.ColumnChecker;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
@@ -30,9 +28,6 @@ import java.util.function.Consumer;
 
 @RunWith(VertxUnitRunner.class)
 public class MSSQLPreparedQueryNotNullableDataTypeTest extends MSSQLNotNullableDataTypeTestBase {
-
-  @Rule
-  public RepeatRule rule = new RepeatRule();
 
   @Test
   public void testEncodeTinyInt(TestContext ctx) {
@@ -179,51 +174,137 @@ public class MSSQLPreparedQueryNotNullableDataTypeTest extends MSSQLNotNullableD
   }
 
   @Test
-  @Repeat(100)
   public void testEncodeTime(TestContext ctx) {
-    // Make sure the number of significant digits matches the column precision
-    int nanoOfSecond = 1_000 * ThreadLocalRandom.current().nextInt(1_000_000);
-    LocalTime now = LocalTime.now().withNano(nanoOfSecond);
-    testPreparedQueryEncodeGeneric(ctx, "not_nullable_datatype", "test_time", now, row -> {
+    testEncodeTime(ctx, LocalTime.now());
+  }
+
+  @Test
+  public void testEncodeTimeRounding(TestContext ctx) {
+    long[] nanosOfDay = {
+      0L,
+      49L,
+      499L,
+      500L,
+      45_296_123_456_400L,
+      45_296_123_456_499L,
+      45_296_123_456_500L,
+      45_296_123_456_999L,
+      86_399_999_999_000L,
+      86_399_999_999_499L,
+      86_399_999_999_500L,
+      86_399_999_999_999L
+    };
+    for (long nanoOfDay : nanosOfDay) {
+      testEncodeTime(ctx, LocalTime.ofNanoOfDay(nanoOfDay));
+    }
+  }
+
+  private void testEncodeTime(TestContext ctx, LocalTime value) {
+    long hundredsOfNanos = value.toNanoOfDay() / 100;
+    long microsOfDay = Math.min((hundredsOfNanos + 5) / 10, 86_399_999_999L);
+
+    LocalTime expected = LocalTime.ofNanoOfDay(1_000 * microsOfDay);
+
+    Async async = ctx.async();
+    testPreparedQueryEncodeGeneric(ctx, "not_nullable_datatype", "test_time", value, row -> {
       ColumnChecker.checkColumn(0, "test_time")
-        .returns(Tuple::getValue, Row::getValue, now)
-        .returns(Tuple::getLocalTime, Row::getLocalTime, now)
-        .returns(LocalTime.class, now)
+        .returns(Tuple::getValue, Row::getValue, expected)
+        .returns(Tuple::getLocalTime, Row::getLocalTime, expected)
+        .returns(LocalTime.class, expected)
         .forRow(row);
+      async.complete();
     });
+    async.awaitSuccess();
   }
 
   @Test
-  @Repeat(100)
   public void testEncodeSmallDateTime(TestContext ctx) {
-    LocalDateTime now = LocalDateTime.now();
-    // Seconds are rounded to the nearest minute
-    int roundedUpMinute = now.getSecond() < 30 ? 0 : 1;
-    int plusMinutes = now.getMinute() + roundedUpMinute;
-    LocalDateTime convertedNow = now.withSecond(0).withNano(0).withMinute(0).plusMinutes(plusMinutes);
-    testPreparedQueryEncodeGeneric(ctx, "not_nullable_datatype", "test_smalldatetime", now, row -> {
-      ColumnChecker.checkColumn(0, "test_smalldatetime")
-        .returns(Tuple::getValue, Row::getValue, convertedNow)
-        .returns(Tuple::getLocalDateTime, Row::getLocalDateTime, convertedNow)
-        .returns(Tuple::getLocalDate, Row::getLocalDate, convertedNow.toLocalDate())
-        .returns(Tuple::getLocalTime, Row::getLocalTime, convertedNow.toLocalTime())
-        .returns(LocalDateTime.class, convertedNow)
-        .forRow(row);
-    });
+    testEncodeSmallDateTime(ctx, LocalDateTime.now());
   }
 
   @Test
-  @Repeat(100)
+  public void testEncodeSmallDateTimeRounding(TestContext ctx) {
+    LocalDate date = LocalDate.of(2026, 12, 11);
+    LocalTime[] times = {
+      LocalTime.of(0, 0, 0),
+      LocalTime.of(12, 34, 0),
+      LocalTime.of(12, 34, 29),
+      LocalTime.of(12, 34, 29, 999_999_900),
+      LocalTime.of(12, 34, 29, 999_999_999),
+      LocalTime.of(12, 34, 30),
+      LocalTime.of(12, 34, 59, 999_999_999),
+      LocalTime.of(12, 59, 29, 999_999_999),
+      LocalTime.of(12, 59, 30),
+      LocalTime.of(23, 59, 29, 999_999_999),
+      LocalTime.of(23, 59, 30),
+      LocalTime.of(23, 59, 59, 999_999_999)
+    };
+    for (LocalTime time : times) {
+      testEncodeSmallDateTime(ctx, date.atTime(time));
+    }
+  }
+
+  private void testEncodeSmallDateTime(TestContext ctx, LocalDateTime value) {
+    long hundredsOfNanos = value.toLocalTime().toNanoOfDay() / 100;
+    long minutesOfDay = (hundredsOfNanos + 300_000_000) / 600_000_000;
+
+    LocalDateTime expected = value.toLocalDate().atStartOfDay().plusMinutes(minutesOfDay);
+
+    Async async = ctx.async();
+    testPreparedQueryEncodeGeneric(ctx, "not_nullable_datatype", "test_smalldatetime", value, row -> {
+      ColumnChecker.checkColumn(0, "test_smalldatetime")
+        .returns(Tuple::getValue, Row::getValue, expected)
+        .returns(Tuple::getLocalDateTime, Row::getLocalDateTime, expected)
+        .returns(Tuple::getLocalDate, Row::getLocalDate, expected.toLocalDate())
+        .returns(Tuple::getLocalTime, Row::getLocalTime, expected.toLocalTime())
+        .returns(LocalDateTime.class, expected)
+        .forRow(row);
+      async.complete();
+    });
+    async.awaitSuccess();
+  }
+
+  @Test
   public void testEncodeDateTime(TestContext ctx) {
-    final int nanosPerSecond = 1000000000;
-    LocalDateTime now = LocalDateTime.now();
+    testEncodeDateTime(ctx, LocalDateTime.now());
+  }
 
-    // Reduce accuracy since datatype accuracy is rounded to increments of .000, .003, or .007 seconds
-    int nanoOfDay = (int) Math.round(Math.round((now.getNano()/1000000d)/3.333333)*3.333333)*1000000;
+  @Test
+  public void testEncodeDateTimeRounding(TestContext ctx) {
+    LocalDate date = LocalDate.of(2026, 12, 11);
+    long[] nanosOfDay = {
+      0L,
+      1_666_600L,
+      1_666_699L,
+      1_666_700L,
+      4_999_999L,
+      5_000_000L,
+      8_333_300L,
+      8_333_399L,
+      8_333_400L,
+      67_573_641_666_602L,
+      67_573_641_666_610L,
+      67_573_641_666_667L,
+      67_573_641_666_699L,
+      67_573_641_666_700L,
+      86_399_998_333_399L,
+      86_399_998_333_400L,
+      86_399_999_999_999L
+    };
+    for (long nanoOfDay : nanosOfDay) {
+      testEncodeDateTime(ctx, date.atTime(LocalTime.ofNanoOfDay(nanoOfDay)));
+    }
+  }
 
-    LocalDateTime expected = nanoOfDay == nanosPerSecond ? now.withNano(0).plusSeconds(1) : now.withNano(nanoOfDay);
+  private void testEncodeDateTime(TestContext ctx, LocalDateTime value) {
+    long hundredsOfNanos = value.toLocalTime().toNanoOfDay() / 100;
+    long ticks = (3 * hundredsOfNanos + 50_000) / 100_000;
+    long millisOfDay = (20 * ticks + 3) / 6;
 
-    testPreparedQueryEncodeGeneric(ctx, "not_nullable_datatype", "test_datetime", now, row -> {
+    LocalDateTime expected = value.toLocalDate().atStartOfDay().plus(Duration.ofMillis(millisOfDay));
+
+    Async async = ctx.async();
+    testPreparedQueryEncodeGeneric(ctx, "not_nullable_datatype", "test_datetime", value, row -> {
       ColumnChecker.checkColumn(0, "test_datetime")
         .returns(Tuple::getValue, Row::getValue, expected)
         .returns(Tuple::getLocalDateTime, Row::getLocalDateTime, expected)
@@ -231,43 +312,101 @@ public class MSSQLPreparedQueryNotNullableDataTypeTest extends MSSQLNotNullableD
         .returns(Tuple::getLocalTime, Row::getLocalTime, expected.toLocalTime())
         .returns(LocalDateTime.class, expected)
         .forRow(row);
+      async.complete();
     });
+    async.awaitSuccess();
   }
 
   @Test
-  @Repeat(100)
   public void testEncodeDateTime2(TestContext ctx) {
-    // Make sure the number of significant digits matches the column precision
-    int nanoOfSecond = 100 * ThreadLocalRandom.current().nextInt(10_000_000);
-    LocalDateTime now = LocalDateTime.now().withNano(nanoOfSecond);
-    testPreparedQueryEncodeGeneric(ctx, "not_nullable_datatype", "test_datetime2", now, row -> {
-      ColumnChecker.checkColumn(0, "test_datetime2")
-        .returns(Tuple::getValue, Row::getValue, now)
-        .returns(Tuple::getLocalDateTime, Row::getLocalDateTime, now)
-        .returns(Tuple::getLocalDate, Row::getLocalDate, now.toLocalDate())
-        .returns(Tuple::getLocalTime, Row::getLocalTime, now.toLocalTime())
-        .returns(LocalDateTime.class, now)
-        .forRow(row);
-    });
+    testEncodeDateTime2(ctx, LocalDateTime.now());
   }
 
   @Test
-  @Repeat(100)
-  public void testEncodeOffsetDateTime(TestContext ctx) {
-    // Make sure the number of significant digits matches the column precision
-    int nanoOfSecond = ThreadLocalRandom.current().nextInt(100_000) * 10_000;
-    OffsetDateTime now = LocalDateTime.now().withNano(nanoOfSecond)
-      .atOffset(ZoneOffset.ofHoursMinutes(-3, -15));
-    testPreparedQueryEncodeGeneric(ctx, "not_nullable_datatype", "test_datetimeoffset", now, row -> {
-      ColumnChecker.checkColumn(0, "test_datetimeoffset")
-        .returns(Tuple::getValue, Row::getValue, now)
-        .returns(Tuple::getOffsetDateTime, Row::getOffsetDateTime, now)
-        .returns(Tuple::getLocalDateTime, Row::getLocalDateTime, now.toLocalDateTime())
-        .returns(Tuple::getLocalDate, Row::getLocalDate, now.toLocalDate())
-        .returns(Tuple::getLocalTime, Row::getLocalTime, now.toLocalTime())
-        .returns(OffsetDateTime.class, now)
+  public void testEncodeDateTime2EdgeCases(TestContext ctx) {
+    LocalDateTime[] values = {
+      LocalDateTime.of(1, 1, 1, 0, 0, 0, 0),
+      LocalDateTime.of(1, 1, 1, 0, 0, 0, 100),
+      LocalDateTime.of(1899, 12, 31, 23, 59, 59, 999_999_900),
+      LocalDateTime.of(1900, 1, 1, 0, 0, 0, 0),
+      LocalDateTime.of(2024, 2, 29, 12, 34, 56, 123_456_700),
+      LocalDateTime.of(2024, 2, 29, 12, 34, 56, 123_456_749),
+      LocalDateTime.of(2024, 2, 29, 12, 34, 56, 123_456_750),
+      LocalDateTime.of(2024, 2, 29, 12, 34, 56, 123_456_799),
+      LocalDateTime.of(2026, 12, 11, 23, 59, 59, 999_999_999),
+      LocalDateTime.of(9999, 12, 31, 23, 59, 59, 999_999_900),
+      LocalDateTime.of(9999, 12, 31, 23, 59, 59, 999_999_999)
+    };
+    for (LocalDateTime value : values) {
+      testEncodeDateTime2(ctx, value);
+    }
+  }
+
+  private void testEncodeDateTime2(TestContext ctx, LocalDateTime value) {
+    LocalDateTime expected = value.withNano(value.getNano() / 100 * 100);
+
+    Async async = ctx.async();
+    testPreparedQueryEncodeGeneric(ctx, "not_nullable_datatype", "test_datetime2", value, row -> {
+      ColumnChecker.checkColumn(0, "test_datetime2")
+        .returns(Tuple::getValue, Row::getValue, expected)
+        .returns(Tuple::getLocalDateTime, Row::getLocalDateTime, expected)
+        .returns(Tuple::getLocalDate, Row::getLocalDate, expected.toLocalDate())
+        .returns(Tuple::getLocalTime, Row::getLocalTime, expected.toLocalTime())
+        .returns(LocalDateTime.class, expected)
         .forRow(row);
+      async.complete();
     });
+    async.awaitSuccess();
+  }
+
+  @Test
+  public void testEncodeOffsetDateTime(TestContext ctx) {
+    testEncodeOffsetDateTime(ctx, OffsetDateTime.now());
+  }
+
+  @Test
+  public void testEncodeOffsetDateTimeEdgeCases(TestContext ctx) {
+    LocalDate date = LocalDate.of(2026, 12, 11);
+    ZoneOffset offset = ZoneOffset.ofHoursMinutes(-3, -15);
+    OffsetDateTime[] values = {
+      date.atTime(12, 34, 56, 123_454_900).atOffset(offset),
+      date.atTime(12, 34, 56, 123_454_999).atOffset(offset),
+      date.atTime(12, 34, 56, 123_455_000).atOffset(offset),
+      date.atTime(23, 59, 59, 999_994_999).atOffset(offset),
+      date.atTime(23, 59, 59, 999_995_000).atOffset(offset),
+      date.atTime(20, 44, 59, 999_995_000).atOffset(offset),
+      date.atTime(12, 34, 56, 123_450_000).atOffset(ZoneOffset.UTC),
+      date.atTime(23, 59, 59, 999_995_000).atOffset(ZoneOffset.UTC),
+      date.atTime(12, 34, 56, 123_450_000).atOffset(ZoneOffset.ofHoursMinutes(5, 45)),
+      date.atTime(0, 30, 0, 0).atOffset(ZoneOffset.ofHours(14)),
+      date.atTime(23, 30, 0, 0).atOffset(ZoneOffset.ofHours(-14)),
+      LocalDateTime.of(1, 1, 1, 14, 0, 0, 0).atOffset(ZoneOffset.ofHours(14)),
+      LocalDateTime.of(9999, 12, 31, 9, 59, 59, 999_990_000).atOffset(ZoneOffset.ofHours(-14))
+    };
+    for (OffsetDateTime value : values) {
+      testEncodeOffsetDateTime(ctx, value);
+    }
+  }
+
+  private void testEncodeOffsetDateTime(TestContext ctx, OffsetDateTime value) {
+    long hundredsOfNanos = value.toLocalTime().toNanoOfDay() / 100;
+    long tensOfMicrosOfDay = (hundredsOfNanos + 50) / 100;
+
+    OffsetDateTime expected = value.toLocalDate().atStartOfDay().plusNanos(10_000 * tensOfMicrosOfDay).atOffset(value.getOffset());
+
+    Async async = ctx.async();
+    testPreparedQueryEncodeGeneric(ctx, "not_nullable_datatype", "test_datetimeoffset", value, row -> {
+      ColumnChecker.checkColumn(0, "test_datetimeoffset")
+        .returns(Tuple::getValue, Row::getValue, expected)
+        .returns(Tuple::getOffsetDateTime, Row::getOffsetDateTime, expected)
+        .returns(Tuple::getLocalDateTime, Row::getLocalDateTime, expected.toLocalDateTime())
+        .returns(Tuple::getLocalDate, Row::getLocalDate, expected.toLocalDate())
+        .returns(Tuple::getLocalTime, Row::getLocalTime, expected.toLocalTime())
+        .returns(OffsetDateTime.class, expected)
+        .forRow(row);
+      async.complete();
+    });
+    async.awaitSuccess();
   }
 
   @Test
