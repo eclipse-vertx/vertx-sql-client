@@ -50,7 +50,7 @@ public enum ClientConfig {
     Connector<SqlConnection> connect(Vertx vertx, SqlConnectOptions options) {
       Pool pool = OracleBuilder
         .pool(builder -> builder
-          .with(new PoolOptions().setMaxSize(5))
+          .with(new PoolOptions().setMaxSize(1))
           .connectingTo(new OracleConnectOptions(options))
           .using(vertx));
       return new Connector<>() {
