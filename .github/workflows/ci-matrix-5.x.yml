@@ -11,7 +11,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # JDK 11 - Baseline (7 jobs)
+          # JDK 11 - Baseline
           - os: ubuntu-latest
             jdk: 11
             profile: 'PostgreSQL-14'
@@ -39,7 +39,7 @@ jobs:
           - os: ubuntu-latest
             jdk: 11
             module: 'vertx-sql-client-templates'
-          # JDK 25 - Comprehensive (11 jobs)
+          # JDK 25 - Comprehensive
           - os: ubuntu-latest
             jdk: 25
             profile: 'PostgreSQL-14'
