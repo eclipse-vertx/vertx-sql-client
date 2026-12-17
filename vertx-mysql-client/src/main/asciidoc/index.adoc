@@ -661,6 +661,16 @@ Currently the following plugins are supported:
 {@link examples.MySQLClientExamples#defaultAuthPluginExample}
 ----
 
+=== Clear text password
+
+Some server-side authentication plugins, such as PAM or LDAP, need the password in clear text.
+The server then requests the `mysql_clear_password` plugin.
+
+When the server requests it, the client sends the password in clear text only over a secure connection, that is, a connection using TLS or a Unix domain socket.
+Otherwise, authentication fails and the connection is closed.
+
+To send the password in clear text over an insecure connection, you must select the `mysql_clear_password` plugin explicitly, as shown above.
+
 === New authentication method introduced in MySQL 8
 
 MySQL 8.0 introduces a new authentication method named `caching_sha2_password` and it's the default one to authenticate.

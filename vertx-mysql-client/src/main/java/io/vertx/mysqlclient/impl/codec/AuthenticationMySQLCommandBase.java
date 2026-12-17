@@ -61,6 +61,53 @@ abstract class AuthenticationMySQLCommandBase<R, C extends AuthenticationCommand
     }
   }
 
+  /**
+   * Checks that the password can be sent in clear text when the server requests the {@code mysql_clear_password}
+   * plugin: the connection must use TLS or a Unix domain socket, unless the plugin has been selected in the connect
+   * options.
+   * <p>
+   * Otherwise, the command is failed and the connection is closed.
+   *
+   * @return {@code false} if the command has been failed
+   */
+  protected final boolean checkClearPasswordAllowed() {
+    if (encoder.clearPasswordPluginSelected || encoder.socketConnection.isSsl() || encoder.socketConnection.isUsingDomainSocket()) {
+      return true;
+    }
+    encoder.fireCommandResponse(CommandResponse.failure(new IllegalStateException("The server requested the mysql_clear_password authentication method but the connection is not secure. "
+      + "The password is sent in clear text only over TLS or a Unix domain socket, or when the MYSQL_CLEAR_PASSWORD authentication plugin is set in the connect options.")));
+    encoder.chctx.close();
+    return false;
+  }
+
+  /**
+   * Reads the plugin data of an auth switch request: a nonce stored in {@link #authPluginData} for the plugins that
+   * scramble the password, nothing for the others.
+   * <p>
+   * When the server sent less plugin data than a nonce, or requests a clear text password that
+   * {@link #checkClearPasswordAllowed() cannot be sent}, the command is failed and the connection is closed.
+   *
+   * @return {@code false} if the command has been failed
+   */
+  protected final boolean readAuthSwitchPluginData(String authPluginName, ByteBuf payload) {
+    switch (authPluginName) {
+      case "mysql_native_password":
+      case "caching_sha2_password":
+        if (payload.readableBytes() < NONCE_LENGTH) {
+          encoder.fireCommandResponse(CommandResponse.failure(new IllegalStateException("Invalid auth switch request: expected " + NONCE_LENGTH + " bytes of plugin data but received " + payload.readableBytes())));
+          encoder.chctx.close();
+          return false;
+        }
+        authPluginData = new byte[NONCE_LENGTH];
+        payload.readBytes(authPluginData);
+        return true;
+      case "mysql_clear_password":
+        return checkClearPasswordAllowed();
+      default:
+        return true;
+    }
+  }
+
   protected final void handleAuthMoreData(byte[] password, ByteBuf payload) {
     payload.skipBytes(1); // skip the status flag
     if (isWaitingForRsaPublicKey){

@@ -66,8 +66,9 @@ class ChangeUserMySQLCommand extends AuthenticationMySQLCommandBase<Void, Change
     // Protocol::AuthSwitchRequest
     payload.skipBytes(1); // status flag, always 0xFE
     String pluginName = BufferUtils.readNullTerminatedString(payload, StandardCharsets.UTF_8);
-    authPluginData = new byte[NONCE_LENGTH];
-    payload.readBytes(authPluginData);
+    if (!readAuthSwitchPluginData(pluginName, payload)) {
+      return;
+    }
     byte[] authResponse = encodeAuthResponse(pluginName, password, authPluginData);
     if (authResponse == null) {
       encoder.fireCommandResponse(CommandResponse.failure(new UnsupportedOperationException("Unsupported authentication method: " + pluginName)));

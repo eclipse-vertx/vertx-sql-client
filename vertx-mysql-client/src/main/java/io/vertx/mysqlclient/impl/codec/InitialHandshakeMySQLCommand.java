@@ -66,6 +66,7 @@ class InitialHandshakeMySQLCommand extends AuthenticationMySQLCommandBase<Connec
   private void handleInitialHandshake(ByteBuf payload) {
     encoder.clientCapabilitiesFlag = cmd.initialCapabilitiesFlags();
     encoder.encodingCharset = cmd.charsetEncoding();
+    encoder.clearPasswordPluginSelected = cmd.authenticationPlugin() == MySQLAuthenticationPlugin.MYSQL_CLEAR_PASSWORD;
     short protocolVersion = payload.readUnsignedByte();
 
     String serverVersion = BufferUtils.readNullTerminatedString(payload, StandardCharsets.US_ASCII);
@@ -160,6 +161,9 @@ class InitialHandshakeMySQLCommand extends AuthenticationMySQLCommandBase<Connec
     Map<String, String> clientConnectionAttributes = cmd.connectionAttributes();
     encoder.clientCapabilitiesFlag &= serverCapabilitiesFlags;
     String clientPluginName = authPlugin == MySQLAuthenticationPlugin.DEFAULT ? serverAuthPluginName : authPlugin.value;
+    if ("mysql_clear_password".equals(clientPluginName) && !checkClearPasswordAllowed()) {
+      return;
+    }
     sendHandshakeResponseMessage(cmd.username(), cmd.password(), cmd.database(), nonce, clientPluginName, clientConnectionAttributes);
   }
 
@@ -188,9 +192,10 @@ class InitialHandshakeMySQLCommand extends AuthenticationMySQLCommandBase<Connec
     // Protocol::AuthSwitchRequest
     payload.skipBytes(1); // status flag, always 0xFE
     String pluginName = BufferUtils.readNullTerminatedString(payload, StandardCharsets.UTF_8);
-    byte[] nonce = new byte[NONCE_LENGTH];
-    payload.readBytes(nonce);
-    byte[] authResponse = encodeAuthResponse(pluginName, password, nonce);
+    if (!readAuthSwitchPluginData(pluginName, payload)) {
+      return;
+    }
+    byte[] authResponse = encodeAuthResponse(pluginName, password, authPluginData);
     if (authResponse == null) {
       encoder.fireCommandResponse(CommandResponse.failure(new UnsupportedOperationException("Unsupported authentication method: " + pluginName)));
       return;

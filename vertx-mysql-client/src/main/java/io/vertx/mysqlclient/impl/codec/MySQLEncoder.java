@@ -36,6 +36,10 @@ class MySQLEncoder extends ChannelOutboundHandlerAdapter {
    * The name of the authentication plugin used to authenticate the connection.
    */
   String authPluginName;
+  /**
+   * Whether the {@code mysql_clear_password} authentication plugin has been selected in the connect options.
+   */
+  boolean clearPasswordPluginSelected;
 
   MySQLEncoder(MySQLCodec codec, MySQLSocketConnection mySQLSocketConnection) {
     this.codec = codec;
