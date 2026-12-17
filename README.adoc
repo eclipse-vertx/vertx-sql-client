@@ -20,6 +20,11 @@ This project is the natural evolution of the original Reactive PostgreSQL Client
 The original project is located https://github.com/vietj/reactive-pg-client/[here] for Vert.x 3.x
 it will only handle bug fixes.
 
+== Running the tests
+
+The test suite starts the databases in containers with https://java.testcontainers.org/[Testcontainers], which requires Docker.
+If you don't have Docker, see link:PODMAN.md[Running the tests with rootless Podman].
+
 == Snapshots
 
 Snapshots are deployed in Sonatype OSS repository: https://s01.oss.sonatype.org/content/repositories/snapshots/io/vertx/vertx-sql-client/

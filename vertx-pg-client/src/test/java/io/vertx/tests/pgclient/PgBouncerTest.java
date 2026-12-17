@@ -29,6 +29,7 @@ import org.junit.runner.RunWith;
 import org.testcontainers.Testcontainers;
 import org.testcontainers.containers.FixedHostPortGenericContainer;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.SelinuxContext;
 import org.testcontainers.images.builder.ImageFromDockerfile;
 
 import java.util.ArrayList;
@@ -69,8 +70,8 @@ public class PgBouncerTest {
     pgBouncerContainer = new GenericContainer<>(
       new ImageFromDockerfile("vertx-pgclient-pg-bouncer", false)
         .withFileFromClasspath("Dockerfile", "pgBouncer/Dockerfile"))
-      .withClasspathResourceMapping("pgBouncer/pgbouncer.ini", "/etc/pgbouncer/pgbouncer.ini", READ_ONLY)
-      .withClasspathResourceMapping("pgBouncer/userlist.txt", "/etc/pgbouncer/userlist.txt", READ_ONLY)
+      .withClasspathResourceMapping("pgBouncer/pgbouncer.ini", "/etc/pgbouncer/pgbouncer.ini", READ_ONLY, SelinuxContext.SHARED)
+      .withClasspathResourceMapping("pgBouncer/userlist.txt", "/etc/pgbouncer/userlist.txt", READ_ONLY, SelinuxContext.SHARED)
       .withExposedPorts(6432);
     pgBouncerContainer.start();
     Integer bouncerPort = pgBouncerContainer.getFirstMappedPort();
