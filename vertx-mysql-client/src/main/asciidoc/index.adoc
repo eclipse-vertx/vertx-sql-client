@@ -623,8 +623,27 @@ Note: Prepared statements binding OUT parameters is not supported for now.
 
 == MySQL LOCAL INFILE
 
-This client supports for handling the LOCAL INFILE Request, if you want to load data from a local file into the server, you can use query
+This client supports handling the LOCAL INFILE Request, which lets you load data from a local file into the server with the query
 `LOAD DATA LOCAL INFILE '<filename>' INTO TABLE <table>;`. More information can be found in the https://dev.mysql.com/doc/refman/8.0/en/load-data.html[MySQL Reference Manual].
+
+=== Enabling LOCAL INFILE
+
+This feature is *disabled by default* and must be enabled explicitly, because it is the server that chooses which file the client sends.
+A malicious or compromised server, or an attacker intercepting a connection that is not protected with TLS, can reply to *any* query with a file request and read any file the client process can read.
+
+To enable it, name the directory local files may be read from:
+
+[source,$lang]
+----
+{@link examples.MySQLClientExamples#localInfile(io.vertx.core.Vertx)}
+----
+
+Only regular files located under that directory, subdirectories included, are sent.
+The directory and the requested file are both fully resolved before being compared, so symbolic links and `..` segments that escape the directory are rejected.
+There is deliberately no value that allows the whole filesystem.
+
+A file request is always refused with prepared statements, whatever `localInfileDirectory` is set to.
+Use {@link io.vertx.sqlclient.SqlClient#query} rather than {@link io.vertx.sqlclient.SqlClient#preparedQuery} to load data.
 
 == Authentication
 

@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011-2020 Contributors to the Eclipse Foundation
+ * Copyright (c) 2011-2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -89,6 +89,7 @@ public class MySQLConnectOptions extends SqlConnectOptions {
   private int pipeliningLimit = DEFAULT_PIPELINING_LIMIT;
   private int maxAllowedPacket = DEFAULT_MAX_ALLOWED_PACKET;
   private MySQLAuthenticationPlugin authenticationPlugin = MySQLAuthenticationPlugin.DEFAULT;
+  private String localInfileDirectory;
 
   public MySQLConnectOptions() {
     super();
@@ -113,6 +114,7 @@ public class MySQLConnectOptions extends SqlConnectOptions {
       this.pipeliningLimit = opts.pipeliningLimit;
       this.maxAllowedPacket = opts.maxAllowedPacket;
       this.authenticationPlugin = opts.authenticationPlugin;
+      this.localInfileDirectory = opts.localInfileDirectory;
     }
   }
 
@@ -128,6 +130,7 @@ public class MySQLConnectOptions extends SqlConnectOptions {
     this.pipeliningLimit = other.pipeliningLimit;
     this.maxAllowedPacket = other.maxAllowedPacket;
     this.authenticationPlugin = other.authenticationPlugin;
+    this.localInfileDirectory = other.localInfileDirectory;
   }
 
   /**
@@ -220,6 +223,39 @@ public class MySQLConnectOptions extends SqlConnectOptions {
    */
   public MySQLConnectOptions setUseAffectedRows(boolean useAffectedRows) {
     this.useAffectedRows = useAffectedRows;
+    return this;
+  }
+
+  /**
+   * Get the directory the client is allowed to read local files from when the server issues a
+   * {@code LOCAL INFILE} request.
+   *
+   * @return the allowed directory, or {@code null} when the feature is disabled
+   */
+  public String getLocalInfileDirectory() {
+    return localInfileDirectory;
+  }
+
+  /**
+   * Set the directory the client is allowed to read local files from when the server issues a
+   * {@code LOCAL INFILE} request, as used by {@code LOAD DATA LOCAL INFILE}.
+   *
+   * <p>This option is {@code null} by default, which means the feature is <em>disabled</em>: the client
+   * does not advertise the {@code CLIENT_LOCAL_FILES} capability and refuses any file request the server
+   * sends anyway, failing the query instead of sending file content.
+   *
+   * <p>When set, a file request is honored only if the requested file is a regular file located under this
+   * directory, subdirectories included. The directory and the requested file are both fully resolved before
+   * the comparison, so symbolic links and {@code ..} segments that escape the directory are rejected. There is
+   * deliberately no value that allows the whole filesystem.
+   *
+   * <p>A file request is never honored for a prepared statement, whatever this option is set to.
+   *
+   * @param localInfileDirectory the directory local files may be read from, or {@code null} to disable the feature
+   * @return a reference to this, so the API can be used fluently
+   */
+  public MySQLConnectOptions setLocalInfileDirectory(String localInfileDirectory) {
+    this.localInfileDirectory = localInfileDirectory;
     return this;
   }
 
