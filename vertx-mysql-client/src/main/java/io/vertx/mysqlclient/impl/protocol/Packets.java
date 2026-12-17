@@ -1,5 +1,5 @@
 /*
- * Copyright (c) 2011-2022 Contributors to the Eclipse Foundation
+ * Copyright (c) 2011-2026 Contributors to the Eclipse Foundation
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -18,6 +18,7 @@ public final class Packets {
   public static final int OK_PACKET_HEADER = 0x00;
   public static final int EOF_PACKET_HEADER = 0xFE;
   public static final int ERROR_PACKET_HEADER = 0xFF;
+  public static final int LOCAL_INFILE_PACKET_HEADER = 0xFB;
   public static final int PACKET_PAYLOAD_LENGTH_LIMIT = 0xFFFFFF;
 
   public static final class OkPacket {

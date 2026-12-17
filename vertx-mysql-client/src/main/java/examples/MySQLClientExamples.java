@@ -570,6 +570,30 @@ public class MySQLClientExamples {
     });
   }
 
+  public void localInfile(Vertx vertx) {
+    MySQLConnectOptions connectOptions = new MySQLConnectOptions()
+      .setPort(3306)
+      .setHost("the-host")
+      .setDatabase("the-db")
+      .setUser("user")
+      .setPassword("secret")
+      // the server may only ask for files located under this directory
+      .setLocalInfileDirectory("/var/lib/import");
+
+    MySQLConnection.connect(vertx, connectOptions)
+      .compose(conn -> conn
+        .query("LOAD DATA LOCAL INFILE '/var/lib/import/data.csv' INTO TABLE users;")
+        .execute()
+        .eventually(() -> conn.close()))
+      .onComplete(ar -> {
+        if (ar.succeeded()) {
+          System.out.println("Loaded " + ar.result().rowCount() + " rows");
+        } else {
+          System.out.println("Failure: " + ar.cause().getMessage());
+        }
+      });
+  }
+
   public void defaultAuthPluginExample() {
     MySQLConnectOptions options = new MySQLConnectOptions()
       .setPort(3306)
