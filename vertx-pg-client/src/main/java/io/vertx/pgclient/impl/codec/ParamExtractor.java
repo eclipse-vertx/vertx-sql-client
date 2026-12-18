@@ -10,9 +10,11 @@
  */
 package io.vertx.pgclient.impl.codec;
 
+import io.vertx.core.VertxException;
 import io.vertx.sqlclient.internal.TupleBase;
 
 import java.util.Arrays;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 interface ParamExtractor<T> {
@@ -31,6 +33,15 @@ interface ParamExtractor<T> {
 
   static Object prepareUnknown(Object value) {
     return String.valueOf(value);
+  }
+
+  static Object prepareHstore(Object value) {
+    for (Map.Entry<?, ?> entry : ((Map<?, ?>) value).entrySet()) {
+      if (!(entry.getKey() instanceof String) || (entry.getValue() != null && !(entry.getValue() instanceof String))) {
+        throw new VertxException("The keys of an hstore value must be non-null strings and its values must be strings or null: " + entry, true);
+      }
+    }
+    return value;
   }
 
   static Object prepareNumeric(Object value) {

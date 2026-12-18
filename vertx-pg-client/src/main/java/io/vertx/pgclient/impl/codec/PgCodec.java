@@ -17,20 +17,56 @@
 package io.vertx.pgclient.impl.codec;
 
 import io.netty.channel.CombinedChannelDuplexHandler;
+import io.netty.util.collection.IntObjectHashMap;
+import io.netty.util.collection.IntObjectMap;
 
-import java.util.ArrayDeque;
+import java.util.*;
 
 public class PgCodec extends CombinedChannelDuplexHandler<PgDecoder, PgEncoder> {
+
+  public static final String HSTORE_EXTENSION = "hstore";
 
   private final ArrayDeque<PgCommandMessage<?, ?>> inflight;
   private final PgDecoder decoder;
   private final PgEncoder encoder;
+  private final IntObjectMap<DataType> extensionDataTypes = new IntObjectHashMap<>();
+  private final Map<DataType, Integer> extensionOids = new EnumMap<>(DataType.class);
 
   public PgCodec(boolean useLayer7Proxy) {
     inflight =  new ArrayDeque<>();
     decoder = new PgDecoder(this);
     encoder = new PgEncoder(useLayer7Proxy, this);
     init(decoder, encoder);
+  }
+
+  public List<String> registerExtensionTypes(Collection<String> extensions, Map<String, Integer> oids) {
+    List<String> missing = new ArrayList<>();
+    for (DataType dataType : DataType.values()) {
+      if (dataType.extension != null && extensions.contains(dataType.extension)) {
+        String name = dataType.extension + "." + dataType.typeName;
+        Integer oid = oids.get(name);
+        if (oid != null) {
+          extensionDataTypes.put(oid, dataType);
+          extensionOids.put(dataType, oid);
+        } else {
+          missing.add(name);
+        }
+      }
+    }
+    return missing;
+  }
+
+  DataType dataType(int oid) {
+    DataType dataType = extensionDataTypes.get(oid);
+    return dataType != null ? dataType : DataType.valueOf(oid);
+  }
+
+  int oid(DataType dataType) {
+    if (dataType.extension == null) {
+      return dataType.id;
+    }
+    Integer oid = extensionOids.get(dataType);
+    return oid != null ? oid : 0;
   }
 
   void add(PgCommandMessage<?, ?> codec) {

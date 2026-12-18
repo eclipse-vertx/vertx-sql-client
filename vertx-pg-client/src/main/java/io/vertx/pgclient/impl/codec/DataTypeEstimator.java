@@ -10,6 +10,7 @@ import io.vertx.pgclient.data.Polygon;
 import java.net.Inet4Address;
 import java.net.Inet6Address;
 import java.net.InetAddress;
+import java.util.Map;
 
 /**
  */
@@ -62,6 +63,8 @@ class DataTypeEstimator {
   static final int CIRCLE = 24;
   static final int POLYGON = -4;
   static final int PATH = -5;
+
+  static final int HSTORE = -11;
 
   // Eventually make this configurable per options
   private static final float AVG_BYTES_PER_CHAR_UTF8 = CharsetUtil.encoder(CharsetUtil.UTF_8).averageBytesPerChar();
@@ -137,6 +140,17 @@ class DataTypeEstimator {
     return 1 + 4 + p.getPoints().size() * 16;
   }
 
+  private static int estimateHstore(Map<?, ?> map) {
+    int length = 4;
+    for (Map.Entry<?, ?> entry : map.entrySet()) {
+      length += 4 + estimateUTF8((String) entry.getKey()) + 4;
+      if (entry.getValue() != null) {
+        length += estimateUTF8((String) entry.getValue());
+      }
+    }
+    return length;
+  }
+
   static int estimate(int estimator, Object o) {
     if (estimator > 0) {
       return estimator;
@@ -162,6 +176,8 @@ class DataTypeEstimator {
           return estimatePolygon((Polygon) o);
         case DataTypeEstimator.PATH:
           return estimatePath((Path) o);
+        case DataTypeEstimator.HSTORE:
+          return estimateHstore((Map<?, ?>) o);
         default:
           throw new UnsupportedOperationException();
       }

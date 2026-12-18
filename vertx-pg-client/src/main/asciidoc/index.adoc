@@ -196,6 +196,7 @@ Currently, the client supports the following parameter keys:
 * `sslmode`
 * `sslnegotiation`
 * `channel_binding`
+* `hstore_type_enabled` (specific to this client, it is not a `libpq` parameter)
 
 Additional parameters will be added to the {@link io.vertx.sqlclient.SqlConnectOptions#getProperties properties}.
 
@@ -216,6 +217,7 @@ for more details. The following parameters are supported:
 * `PGSSLMODE`
 * `PGSSLNEGOTIATION`
 * `PGCHANNELBINDING`
+* `PGHSTORETYPEENABLED` (specific to this client, it is not a `libpq` variable)
 
 If you don't specify a data object or a connection URI string to connect, environment variables will take precedence over them.
 
@@ -473,6 +475,11 @@ Currently the client supports the following PostgreSQL types:
 | `io.vertx.pgclient.data.Money[]`
 |
 
+| `HSTORE`
+| `java.util.Map<String, String>`
+|
+| Requires the `hstore` extension and the `hstoreTypeEnabled` option
+
 | `UNKNOWN`
 | `java.lang.String`
 | `java.lang.String[]`
@@ -518,6 +525,27 @@ The {@link io.vertx.sqlclient.data.Numeric} Java type is used to represent the P
 {@link examples.PgClientExamples#numericExample}
 ----
 
+=== Handling HSTORE
+
+The `hstore` type is provided by an extension that must be created in the database with `CREATE EXTENSION hstore`.
+Its OID is assigned when the extension is created, it cannot be known in advance.
+
+When the `hstoreTypeEnabled` option is set to `true`, the client discovers the OID with a single query executed when each connection is initialized.
+Then `hstore` values are represented by a `java.util.Map<String, String>`, in which values can be `null`.
+
+[source,$lang]
+----
+{@link examples.PgClientExamples#hstoreExample}
+----
+
+When the option is `true`, an `hstore` parameter must be a `Map`: a `String` is rejected, and `Row#getString` cannot be used on an `hstore` column.
+
+When the option is `false` (the default), or when the extension is not created in the database, `hstore` values are decoded as `String` and must be provided as `String`.
+
+The option can also be set with the `hstore_type_enabled` parameter of a connection URI, or with the `PGHSTORETYPEENABLED` environment variable.
+
+Arrays of `hstore` are not supported.
+
 === Unsupported types
 
 The following types are not currently supported:
@@ -539,9 +567,6 @@ The following types are not currently supported:
 | Not implemented
 
 | `XML`
-| Not implemented
-
-| `HSTORE`
 | Not implemented
 
 | `OID`

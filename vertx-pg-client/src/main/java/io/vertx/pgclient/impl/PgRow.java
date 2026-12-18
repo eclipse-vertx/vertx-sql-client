@@ -28,6 +28,7 @@ import io.vertx.sqlclient.internal.RowDescriptorBase;
 import java.lang.reflect.Array;
 import java.math.BigDecimal;
 import java.time.*;
+import java.util.Map;
 import java.util.UUID;
 
 public class PgRow extends RowBase {
@@ -152,6 +153,8 @@ public class PgRow extends RowBase {
         return type.cast(getCircle(position));
       } else if (type == Box.class) {
         return type.cast(getBox(position));
+      } else if (type == Map.class) {
+        return type.cast(getValue(position));
       } else if (type == JsonObject.class) {
         return type.cast(getJson(position));
       } else if (type == JsonArray.class) {

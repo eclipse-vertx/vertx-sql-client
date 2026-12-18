@@ -40,9 +40,7 @@ import java.text.DecimalFormat;
 import java.time.*;
 import java.time.format.DateTimeFormatterBuilder;
 import java.time.temporal.ChronoField;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.UUID;
+import java.util.*;
 import java.util.function.IntFunction;
 
 import static java.time.format.DateTimeFormatter.ISO_LOCAL_DATE;
@@ -164,199 +162,202 @@ public class DataTypeCodec {
     }
   }
 
-  public static void encodeBinary(DataType id, Object value, ByteBuf buff) {
+  public static void encodeBinary(PgCodec codec, DataType id, Object value, ByteBuf buff) {
     switch (id) {
       case BOOL:
         binaryEncodeBOOL((Boolean) value, buff);
         break;
       case BOOL_ARRAY:
-        binaryEncodeArray((Boolean[]) value, DataType.BOOL, buff);
+        binaryEncodeArray(codec, (Boolean[]) value, DataType.BOOL, buff);
         break;
       case INT2:
         binaryEncodeINT2((Number) value, buff);
         break;
       case INT2_ARRAY:
-        binaryEncodeArray((Number[]) value, DataType.INT2, buff);
+        binaryEncodeArray(codec, (Number[]) value, DataType.INT2, buff);
         break;
       case INT4:
         binaryEncodeINT4((Number) value, buff);
         break;
       case INT4_ARRAY:
-        binaryEncodeArray((Number[]) value, DataType.INT4, buff);
+        binaryEncodeArray(codec, (Number[]) value, DataType.INT4, buff);
         break;
       case INT8:
         binaryEncodeINT8((Number) value, buff);
         break;
       case INT8_ARRAY:
-        binaryEncodeArray((Number[]) value, DataType.INT8, buff);
+        binaryEncodeArray(codec, (Number[]) value, DataType.INT8, buff);
         break;
       case FLOAT4:
         binaryEncodeFLOAT4((Number) value, buff);
         break;
       case FLOAT4_ARRAY:
-        binaryEncodeArray((Number[]) value, DataType.FLOAT4, buff);
+        binaryEncodeArray(codec, (Number[]) value, DataType.FLOAT4, buff);
         break;
       case FLOAT8:
         binaryEncodeFLOAT8((Number) value, buff);
         break;
       case FLOAT8_ARRAY:
-        binaryEncodeArray((Number[]) value, DataType.FLOAT8, buff);
+        binaryEncodeArray(codec, (Number[]) value, DataType.FLOAT8, buff);
         break;
       case CHAR:
         binaryEncodeCHAR((String) value, buff);
         break;
       case CHAR_ARRAY:
-        binaryEncodeArray((String[]) value, DataType.CHAR, buff);
+        binaryEncodeArray(codec, (String[]) value, DataType.CHAR, buff);
         break;
       case VARCHAR:
         binaryEncodeVARCHAR((String) value, buff);
         break;
       case VARCHAR_ARRAY:
-        binaryEncodeArray((String[]) value, DataType.VARCHAR, buff);
+        binaryEncodeArray(codec, (String[]) value, DataType.VARCHAR, buff);
         break;
       case BPCHAR:
         binaryEncodeBPCHAR((String) value, buff);
         break;
       case BPCHAR_ARRAY:
-        binaryEncodeArray((String[]) value, DataType.BPCHAR, buff);
+        binaryEncodeArray(codec, (String[]) value, DataType.BPCHAR, buff);
         break;
       case TEXT:
         binaryEncodeTEXT((String) value, buff);
         break;
       case TEXT_ARRAY:
-        binaryEncodeArray((String[]) value, DataType.TEXT, buff);
+        binaryEncodeArray(codec, (String[]) value, DataType.TEXT, buff);
         break;
       case NAME:
         binaryEncodeNAME((String) value, buff);
         break;
       case NAME_ARRAY:
-        binaryEncodeArray((String[]) value, DataType.NAME, buff);
+        binaryEncodeArray(codec, (String[]) value, DataType.NAME, buff);
         break;
       case DATE:
         binaryEncodeDATE((LocalDate) value, buff);
         break;
       case DATE_ARRAY:
-        binaryEncodeArray((LocalDate[]) value, DataType.DATE, buff);
+        binaryEncodeArray(codec, (LocalDate[]) value, DataType.DATE, buff);
         break;
       case TIME:
         binaryEncodeTIME((LocalTime) value, buff);
         break;
       case TIME_ARRAY:
-        binaryEncodeArray((LocalTime[]) value, DataType.TIME, buff);
+        binaryEncodeArray(codec, (LocalTime[]) value, DataType.TIME, buff);
         break;
       case TIMETZ:
         binaryEncodeTIMETZ((OffsetTime) value, buff);
         break;
       case TIMETZ_ARRAY:
-        binaryEncodeArray((OffsetTime[]) value, DataType.TIMETZ, buff);
+        binaryEncodeArray(codec, (OffsetTime[]) value, DataType.TIMETZ, buff);
         break;
       case TIMESTAMP:
         binaryEncodeTIMESTAMP((LocalDateTime) value, buff);
         break;
       case TIMESTAMP_ARRAY:
-        binaryEncodeArray((LocalDateTime[]) value, DataType.TIMESTAMP, buff);
+        binaryEncodeArray(codec, (LocalDateTime[]) value, DataType.TIMESTAMP, buff);
         break;
       case TIMESTAMPTZ:
         binaryEncodeTIMESTAMPTZ((OffsetDateTime) value, buff);
         break;
       case TIMESTAMPTZ_ARRAY:
-        binaryEncodeArray((OffsetDateTime[]) value, DataType.TIMESTAMPTZ, buff);
+        binaryEncodeArray(codec, (OffsetDateTime[]) value, DataType.TIMESTAMPTZ, buff);
         break;
       case BYTEA:
         binaryEncodeBYTEA((Buffer) value, buff);
         break;
       case BYTEA_ARRAY:
-        binaryEncodeArray((Buffer[]) value, DataType.BYTEA, buff);
+        binaryEncodeArray(codec, (Buffer[]) value, DataType.BYTEA, buff);
         break;
       case UUID:
         binaryEncodeUUID((UUID) value, buff);
         break;
       case UUID_ARRAY:
-        binaryEncodeArray((UUID[]) value, DataType.UUID, buff);
+        binaryEncodeArray(codec, (UUID[]) value, DataType.UUID, buff);
         break;
       case JSON:
         binaryEncodeJSON(value, buff);
         break;
       case JSON_ARRAY:
-        binaryEncodeArray((Object[]) value, DataType.JSON, buff);
+        binaryEncodeArray(codec, (Object[]) value, DataType.JSON, buff);
         break;
       case JSONB:
         binaryEncodeJSONB(value, buff);
         break;
       case JSONB_ARRAY:
-        binaryEncodeArray((Object[]) value, DataType.JSONB, buff);
+        binaryEncodeArray(codec, (Object[]) value, DataType.JSONB, buff);
         break;
       case POINT:
         binaryEncodePoint((Point) value, buff);
         break;
       case POINT_ARRAY:
-        binaryEncodeArray((Point[]) value, DataType.POINT, buff);
+        binaryEncodeArray(codec, (Point[]) value, DataType.POINT, buff);
         break;
       case LINE:
         binaryEncodeLine((Line) value, buff);
         break;
       case LINE_ARRAY:
-        binaryEncodeArray((Line[]) value, DataType.LINE, buff);
+        binaryEncodeArray(codec, (Line[]) value, DataType.LINE, buff);
         break;
       case LSEG:
         binaryEncodeLseg((LineSegment) value, buff);
         break;
       case LSEG_ARRAY:
-        binaryEncodeArray((LineSegment[]) value, DataType.LSEG, buff);
+        binaryEncodeArray(codec, (LineSegment[]) value, DataType.LSEG, buff);
         break;
       case BOX:
         binaryEncodeBox((Box) value, buff);
         break;
       case BOX_ARRAY:
-        binaryEncodeArray((Box[]) value, DataType.BOX, buff);
+        binaryEncodeArray(codec, (Box[]) value, DataType.BOX, buff);
         break;
       case PATH:
         binaryEncodePath((Path) value, buff);
         break;
       case PATH_ARRAY:
-        binaryEncodeArray((Path[]) value, DataType.PATH, buff);
+        binaryEncodeArray(codec, (Path[]) value, DataType.PATH, buff);
         break;
       case POLYGON:
         binaryEncodePolygon((Polygon) value, buff);
         break;
       case POLYGON_ARRAY:
-        binaryEncodeArray((Polygon[]) value, DataType.POLYGON, buff);
+        binaryEncodeArray(codec, (Polygon[]) value, DataType.POLYGON, buff);
         break;
       case CIRCLE:
         binaryEncodeCircle((Circle) value, buff);
         break;
       case CIRCLE_ARRAY:
-        binaryEncodeArray((Circle[]) value, DataType.CIRCLE, buff);
+        binaryEncodeArray(codec, (Circle[]) value, DataType.CIRCLE, buff);
+        break;
+      case HSTORE:
+        binaryEncodeHSTORE((Map<?, ?>) value, buff);
         break;
       case INTERVAL:
         binaryEncodeINTERVAL((Interval) value, buff);
         break;
       case INTERVAL_ARRAY:
-        binaryEncodeArray((Interval[]) value, DataType.INTERVAL, buff);
+        binaryEncodeArray(codec, (Interval[]) value, DataType.INTERVAL, buff);
         break;
       case TS_QUERY:
         binaryEncodeTsQuery((String) value, buff);
         break;
       case TS_QUERY_ARRAY:
-        binaryEncodeArray((String[]) value, DataType.TS_QUERY, buff);
+        binaryEncodeArray(codec, (String[]) value, DataType.TS_QUERY, buff);
         break;
       case TS_VECTOR:
         binaryEncodeTsVector((String) value, buff);
         break;
       case TS_VECTOR_ARRAY:
-        binaryEncodeArray((String[]) value, DataType.TS_VECTOR, buff);
+        binaryEncodeArray(codec, (String[]) value, DataType.TS_VECTOR, buff);
         break;
       case INET:
         binaryEncodeInet((Inet) value, buff);
         break;
       case INET_ARRAY:
-        binaryEncodeArray((Inet[]) value, DataType.INET, buff);
+        binaryEncodeArray(codec, (Inet[]) value, DataType.INET, buff);
         break;
       case MONEY:
         binaryEncodeMoney((Money) value, buff);
         break;
       case MONEY_ARRAY:
-        binaryEncodeArray((Money[]) value, DataType.MONEY, buff);
+        binaryEncodeArray(codec, (Money[]) value, DataType.MONEY, buff);
         break;
       case CIDR:
         binaryEncodeCidr((Cidr) value, buff);
@@ -478,6 +479,8 @@ public class DataTypeCodec {
         return binaryDecodeCircle(index, len, buff);
       case CIRCLE_ARRAY:
         return binaryDecodeArray(CIRCLE_ARRAY_FACTORY, DataType.CIRCLE, index, len, buff);
+      case HSTORE:
+        return binaryDecodeHSTORE(index, len, buff);
       case INTERVAL:
         return binaryDecodeINTERVAL(index, len, buff);
       case INTERVAL_ARRAY:
@@ -620,6 +623,8 @@ public class DataTypeCodec {
         return textDecodeCircle(index, len, buff);
       case CIRCLE_ARRAY:
         return textDecodeArray(CIRCLE_ARRAY_FACTORY, DataType.CIRCLE, index, len, buff);
+      case HSTORE:
+        return textDecodeHSTORE(index, len, buff);
       case INTERVAL:
         return textDecodeINTERVAL(index, len, buff);
       case INTERVAL_ARRAY:
@@ -663,6 +668,92 @@ public class DataTypeCodec {
   private static Object defaultDecodeBinary(int index, int len, ByteBuf buff) {
     // Default to null
     return null;
+  }
+
+  private static void binaryEncodeHSTORE(Map<?, ?> value, ByteBuf buff) {
+    buff.writeInt(value.size());
+    for (Map.Entry<?, ?> entry : value.entrySet()) {
+      binaryEncodeHstoreString((String) entry.getKey(), buff);
+      if (entry.getValue() == null) {
+        buff.writeInt(-1);
+      } else {
+        binaryEncodeHstoreString((String) entry.getValue(), buff);
+      }
+    }
+  }
+
+  private static void binaryEncodeHstoreString(String value, ByteBuf buff) {
+    int idx = buff.writerIndex();
+    buff.writeInt(0);
+    buff.setInt(idx, buff.writeCharSequence(value, StandardCharsets.UTF_8));
+  }
+
+  private static Map<String, String> binaryDecodeHSTORE(int index, int len, ByteBuf buff) {
+    int end = index + len;
+    int size = len < 4 ? -1 : buff.getInt(index);
+    index += 4;
+    if (size < 0 || size > (len - 4) / 8) {
+      throw new DecoderException("Invalid hstore size: " + size);
+    }
+    Map<String, String> map = new LinkedHashMap<>();
+    for (int i = 0; i < size; i++) {
+      int keyLength = end - index < 4 ? -1 : buff.getInt(index);
+      index += 4;
+      if (keyLength < 0 || keyLength > end - index) {
+        throw new DecoderException("Invalid hstore key length: " + keyLength);
+      }
+      String key = buff.toString(index, keyLength, StandardCharsets.UTF_8);
+      index += keyLength;
+      int valueLength = end - index < 4 ? -2 : buff.getInt(index);
+      index += 4;
+      String value = null;
+      if (valueLength != -1) {
+        if (valueLength < 0 || valueLength > end - index) {
+          throw new DecoderException("Invalid hstore value length: " + valueLength);
+        }
+        value = buff.toString(index, valueLength, StandardCharsets.UTF_8);
+        index += valueLength;
+      }
+      map.put(key, value);
+    }
+    return map;
+  }
+
+  private static Map<String, String> textDecodeHSTORE(int index, int len, ByteBuf buff) {
+    String s = buff.toString(index, len, StandardCharsets.UTF_8);
+    Map<String, String> map = new LinkedHashMap<>();
+    StringBuilder sb = new StringBuilder();
+    int pos = 0;
+    while (pos < s.length()) {
+      pos = textDecodeHstoreString(s, pos, sb);
+      String key = sb.toString();
+      pos += "=>".length();
+      String value;
+      if (s.charAt(pos) == '"') {
+        pos = textDecodeHstoreString(s, pos, sb);
+        value = sb.toString();
+      } else {
+        pos += "NULL".length();
+        value = null;
+      }
+      map.put(key, value);
+      pos += ", ".length();
+    }
+    return map;
+  }
+
+  private static int textDecodeHstoreString(String s, int pos, StringBuilder sb) {
+    sb.setLength(0);
+    for (pos++; ; pos++) {
+      char c = s.charAt(pos);
+      if (c == '"') {
+        return pos + 1;
+      }
+      if (c == '\\') {
+        c = s.charAt(++pos);
+      }
+      sb.append(c);
+    }
   }
 
   private static void binaryEncodeBOOL(Boolean value, ByteBuf buff) {
@@ -1633,11 +1724,11 @@ public class DataTypeCodec {
     return array;
   }
 
-  private static <T> void binaryEncodeArray(T[] values, DataType type, ByteBuf buff){
+  private static <T> void binaryEncodeArray(PgCodec codec, T[] values, DataType type, ByteBuf buff) {
     int startIndex = buff.writerIndex();
     buff.writeInt(1);             // ndim
     buff.writeInt(0);             // dataoffset
-    buff.writeInt(type.id);       // elemtype
+    buff.writeInt(codec.oid(type)); // elemtype
     buff.writeInt(values.length); // dimension
     buff.writeInt(1);             // lower bnds
     boolean hasNulls = false;
@@ -1648,7 +1739,7 @@ public class DataTypeCodec {
       } else {
         int idx = buff.writerIndex();
         buff.writeInt(0);
-        encodeBinary(type, value, buff);
+        encodeBinary(codec, type, value, buff);
         buff.setInt(idx, buff.writerIndex() - idx - 4);
       }
     }

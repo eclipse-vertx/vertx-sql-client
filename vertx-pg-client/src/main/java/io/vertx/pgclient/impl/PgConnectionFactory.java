@@ -29,6 +29,7 @@ import io.vertx.sqlclient.spi.connection.Connection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
 /**
@@ -37,6 +38,8 @@ import java.util.function.Predicate;
 public class PgConnectionFactory extends ConnectionFactoryBase<PgConnectOptions> {
 
   private static final List<String> PG_PROTOCOLS = List.of("postgresql");
+
+  private final AtomicBoolean extensionTypesWarned = new AtomicBoolean();
 
   public PgConnectionFactory(VertxInternal vertx) {
     super(vertx);
@@ -167,7 +170,7 @@ public class PgConnectionFactory extends ConnectionFactoryBase<PgConnectOptions>
     String password = options.getPassword();
     String database = options.getDatabase();
     Map<String, String> properties = options.getProperties() != null ? Collections.unmodifiableMap(options.getProperties()) : null;
-    return socketConnection.sendStartupMessage(username, password, database, properties);
+    return socketConnection.sendStartupMessage(username, password, database, properties, extensionTypesWarned);
   }
 
   @Override

@@ -23,7 +23,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.ServiceConfigurationError;
 
-import static org.junit.Assert.fail;
+import static org.junit.Assert.*;
 
 /**
  * @author Billy Yuan <billy112487983@gmail.com>
@@ -179,6 +179,29 @@ public class PgConnectOptionsTest {
       .setChannelBinding(ChannelBinding.REQUIRE);
 
     assertEquals(expectedConfiguration, actualConfiguration);
+  }
+
+  @Test
+  public void testValidUriHstoreTypeEnabled() {
+    connectionUri = "postgresql://user@myhost?hstore_type_enabled=true";
+    actualConfiguration = PgConnectOptions.fromUri(connectionUri);
+
+    expectedConfiguration = new PgConnectOptions()
+      .setHost("myhost")
+      .setUser("user")
+      .setHstoreTypeEnabled(true);
+
+    assertEquals(expectedConfiguration, actualConfiguration);
+    assertTrue(actualConfiguration.isHstoreTypeEnabled());
+    assertFalse(PgConnectOptions.fromUri("postgresql://user@myhost").isHstoreTypeEnabled());
+  }
+
+  @Test
+  public void testHstoreTypeEnabledCopyAndJson() {
+    PgConnectOptions options = new PgConnectOptions().setHstoreTypeEnabled(true);
+    assertTrue(new PgConnectOptions(options).isHstoreTypeEnabled());
+    assertTrue(new PgConnectOptions(options.toJson()).isHstoreTypeEnabled());
+    assertFalse(new PgConnectOptions().isHstoreTypeEnabled());
   }
 
   @Test

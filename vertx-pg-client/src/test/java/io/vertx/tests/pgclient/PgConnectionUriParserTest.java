@@ -324,6 +324,35 @@ public class PgConnectionUriParserTest {
   }
 
   @Test
+  public void testParsingParameterHstoreTypeEnabled() {
+    uri = "postgresql://?host=localhost&hstore_type_enabled=true";
+
+    actualParsedResult = parse(uri);
+
+    expectedParsedResult = new JsonObject()
+      .put("host", "localhost")
+      .put("hstoreTypeEnabled", true);
+
+    assertEquals(expectedParsedResult, actualParsedResult);
+
+    uri = "postgresql://?host=localhost&HSTORE_TYPE_ENABLED=FALSE";
+
+    actualParsedResult = parse(uri);
+
+    expectedParsedResult = new JsonObject()
+      .put("host", "localhost")
+      .put("hstoreTypeEnabled", false);
+
+    assertEquals(expectedParsedResult, actualParsedResult);
+  }
+
+  @Test(expected = IllegalArgumentException.class)
+  public void testParsingInvalidHstoreTypeEnabled() {
+    uri = "postgresql://?hstore_type_enabled=yes";
+    parse(uri);
+  }
+
+  @Test
   public void testParsingProperties() {
     uri = "postgresql://?application_name=myapp&search_path=myschema";
 

@@ -360,7 +360,7 @@ final class PgEncoder extends ChannelOutboundHandlerAdapter {
     return length;
   }
 
-  private static void renderParse(String sql, byte[] statement, DataType[] parameterTypes, ByteBuf out) {
+  private void renderParse(String sql, byte[] statement, DataType[] parameterTypes, ByteBuf out) {
     int pos = out.writerIndex();
     out.writeByte(PARSE);
     out.writeInt(0);
@@ -372,7 +372,7 @@ final class PgEncoder extends ChannelOutboundHandlerAdapter {
     } else {
       out.writeShort(parameterTypes.length);
       for (DataType parameterType : parameterTypes) {
-        out.writeInt(parameterType.id);
+        out.writeInt(codec.oid(parameterType));
       }
     }
     out.setInt(pos + 1, out.writerIndex() - pos - 1);
@@ -386,7 +386,7 @@ final class PgEncoder extends ChannelOutboundHandlerAdapter {
       2 + (parameterTypes == null ? 0 : parameterTypes.length * 4);
   }
 
-  private static void renderBind(BindMessage bind, String portal, Tuple paramValues, ByteBuf out) {
+  private void renderBind(BindMessage bind, String portal, Tuple paramValues, ByteBuf out) {
     int pos = out.writerIndex();
     out.writeByte(BIND);
     out.writeInt(0);
@@ -413,7 +413,7 @@ final class PgEncoder extends ChannelOutboundHandlerAdapter {
         if (dataType.supportsBinary) {
           int idx = out.writerIndex();
           out.writeInt(0);
-          DataTypeCodec.encodeBinary(dataType, param, out);
+          DataTypeCodec.encodeBinary(codec, dataType, param, out);
           out.setInt(idx, out.writerIndex() - idx - 4);
         } else {
           DataTypeCodec.encodeText(dataType, param, out);

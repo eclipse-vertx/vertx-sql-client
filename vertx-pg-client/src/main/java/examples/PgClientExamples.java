@@ -611,6 +611,28 @@ public class PgClientExamples {
     }
   }
 
+  public void hstoreExample(Vertx vertx, PgConnectOptions connectOptions) {
+    connectOptions.setHstoreTypeEnabled(true);
+
+    Pool pool = PgBuilder.pool()
+      .connectingTo(connectOptions)
+      .using(vertx)
+      .build();
+
+    Map<String, String> attributes = new HashMap<>();
+    attributes.put("color", "red");
+    attributes.put("size", null);
+
+    pool
+      .preparedQuery("INSERT INTO products (name, attributes) VALUES ($1, $2) RETURNING attributes")
+      .execute(Tuple.of("shirt", attributes))
+      .onSuccess(rows -> {
+        for (Row row : rows) {
+          Map<String, String> map = row.get(Map.class, 0);
+        }
+      });
+  }
+
   public void arrayExample() {
     // Create a tuple with a single array
     Tuple tuple = Tuple.of(new String[]{ "a", "tuple", "with", "arrays" });
