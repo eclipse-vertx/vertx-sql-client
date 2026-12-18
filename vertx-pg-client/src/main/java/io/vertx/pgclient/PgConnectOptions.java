@@ -102,6 +102,9 @@ public class PgConnectOptions extends SqlConnectOptions {
     if (getenv("PGCHANNELBINDING") != null) {
       pgConnectOptions.setChannelBinding(ChannelBinding.of(getenv("PGCHANNELBINDING")));
     }
+    if (getenv("PGHSTORETYPEENABLED") != null) {
+      pgConnectOptions.setHstoreTypeEnabled(Boolean.parseBoolean(getenv("PGHSTORETYPEENABLED")));
+    }
     return pgConnectOptions;
   }
 
@@ -115,6 +118,7 @@ public class PgConnectOptions extends SqlConnectOptions {
   public static final SslNegotiation DEFAULT_SSL_NEGOTIATION = SslNegotiation.POSTGRES;
   public static final ChannelBinding DEFAULT_CHANNEL_BINDING = ChannelBinding.PREFER;
   public static final boolean DEFAULT_USE_LAYER_7_PROXY = false;
+  public static final boolean DEFAULT_HSTORE_TYPE_ENABLED = false;
   public static final Map<String, String> DEFAULT_PROPERTIES;
 
   static {
@@ -131,6 +135,7 @@ public class PgConnectOptions extends SqlConnectOptions {
   private SslNegotiation sslNegotiation = DEFAULT_SSL_NEGOTIATION;
   private ChannelBinding channelBinding = DEFAULT_CHANNEL_BINDING;
   private boolean useLayer7Proxy = DEFAULT_USE_LAYER_7_PROXY;
+  private boolean hstoreTypeEnabled = DEFAULT_HSTORE_TYPE_ENABLED;
 
   public PgConnectOptions() {
     super();
@@ -149,6 +154,7 @@ public class PgConnectOptions extends SqlConnectOptions {
       sslMode = opts.sslMode;
       sslNegotiation = opts.sslNegotiation;
       channelBinding = opts.channelBinding;
+      hstoreTypeEnabled = opts.hstoreTypeEnabled;
     }
   }
 
@@ -158,6 +164,7 @@ public class PgConnectOptions extends SqlConnectOptions {
     sslMode = other.sslMode;
     sslNegotiation = other.sslNegotiation;
     channelBinding = other.channelBinding;
+    hstoreTypeEnabled = other.hstoreTypeEnabled;
   }
 
   @Override
@@ -304,6 +311,29 @@ public class PgConnectOptions extends SqlConnectOptions {
     return this;
   }
 
+  /**
+   * @return whether the {@code hstore} type is enabled
+   */
+  public boolean isHstoreTypeEnabled() {
+    return hstoreTypeEnabled;
+  }
+
+  /**
+   * Enable the support of the {@code hstore} type, mapped to a {@code java.util.Map<String, String>}.
+   * <p>
+   * The {@code hstore} type is provided by an extension, its object identifier is assigned when the extension is
+   * created in a database. When enabled, the object identifier is discovered with a query executed once when a
+   * connection is initialized. If the type is not found in the database, or if the query fails, a warning is logged
+   * and the connection is not otherwise affected.
+   *
+   * @param hstoreTypeEnabled whether the {@code hstore} type is enabled
+   * @return a reference to this, so the API can be used fluently
+   */
+  public PgConnectOptions setHstoreTypeEnabled(boolean hstoreTypeEnabled) {
+    this.hstoreTypeEnabled = hstoreTypeEnabled;
+    return this;
+  }
+
   @Override
   public PgConnectOptions setReconnectAttempts(int attempts) {
     return (PgConnectOptions)super.setReconnectAttempts(attempts);
@@ -368,6 +398,7 @@ public class PgConnectOptions extends SqlConnectOptions {
     if (sslMode != that.sslMode) return false;
     if (sslNegotiation != that.sslNegotiation) return false;
     if (channelBinding != that.channelBinding) return false;
+    if (hstoreTypeEnabled != that.hstoreTypeEnabled) return false;
 
     return true;
   }
@@ -379,6 +410,7 @@ public class PgConnectOptions extends SqlConnectOptions {
     result = 31 * result + sslMode.hashCode();
     result = 31 * result + sslNegotiation.hashCode();
     result = 31 * result + channelBinding.hashCode();
+    result = 31 * result + (hstoreTypeEnabled ? 1 : 0);
     return result;
   }
 

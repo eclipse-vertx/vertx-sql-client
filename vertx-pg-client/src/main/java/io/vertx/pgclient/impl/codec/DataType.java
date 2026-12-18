@@ -116,7 +116,6 @@ public enum DataType {
   POLYGON_ARRAY(1027, true, Polygon[].class, JDBCType.OTHER, DataTypeEstimator.POLYGON),
   CIRCLE(718, true, Circle.class, JDBCType.OTHER, DataTypeEstimator.CIRCLE),
   CIRCLE_ARRAY(719, true, Circle[].class, JDBCType.OTHER, DataTypeEstimator.CIRCLE),
-  HSTORE(33670, true, Object.class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
   OID(26, true, Object.class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
   OID_ARRAY(1028, true, Object[].class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
   VOID(2278, true, Object.class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
@@ -124,13 +123,16 @@ public enum DataType {
   TS_VECTOR(3614, false, String.class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
   TS_VECTOR_ARRAY(3643, false, String[].class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
   TS_QUERY(3615, false,  String.class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
-  TS_QUERY_ARRAY(3645, false,  String[].class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED);
+  TS_QUERY_ARRAY(3645, false, String[].class, JDBCType.OTHER, DataTypeEstimator.UNSUPPORTED),
+  HSTORE(PgCodec.HSTORE_EXTENSION, "hstore", true, Map.class, JDBCType.OTHER, ParamExtractor::prepareHstore, DataTypeEstimator.HSTORE);
 
   private static final Logger logger = LoggerFactory.getLogger(DataType.class);
   private static final IntObjectMap<DataType> oidToDataType = new IntObjectHashMap<>();
   private static final Map<Class<?>, DataType> encodingTypeToDataType = new HashMap<>();
 
   final int id;
+  final String extension;
+  final String typeName;
   final boolean array;
   final boolean supportsBinary;
   final Class<?> encodingType; // Not really used for now
@@ -151,8 +153,18 @@ public enum DataType {
     this(id, supportsBinary, type, type, jdbcType, null, null, lengthEstimator);
   }
 
+  <T> DataType(String extension, String typeName, boolean supportsBinary, Class<T> type, JDBCType jdbcType, Function<Object, Object> preEncoder, int lengthEstimator) {
+    this(0, Objects.requireNonNull(extension), Objects.requireNonNull(typeName), supportsBinary, type, type, jdbcType, null, preEncoder, lengthEstimator);
+  }
+
   <T> DataType(int id, boolean supportsBinary, Class<T> encodingType, Class<?> decodingType, JDBCType jdbcType, ParamExtractor<T> paramExtractor, Function<Object, Object> preEncoder, int lengthEstimator) {
+    this(id, null, null, supportsBinary, encodingType, decodingType, jdbcType, paramExtractor, preEncoder, lengthEstimator);
+  }
+
+  <T> DataType(int id, String extension, String typeName, boolean supportsBinary, Class<T> encodingType, Class<?> decodingType, JDBCType jdbcType, ParamExtractor<T> paramExtractor, Function<Object, Object> preEncoder, int lengthEstimator) {
     this.id = id;
+    this.extension = extension;
+    this.typeName = typeName;
     this.supportsBinary = supportsBinary;
     this.encodingType = Objects.requireNonNull(encodingType);
     this.decodingType = decodingType;
@@ -179,6 +191,9 @@ public enum DataType {
       if (Buffer.class.isAssignableFrom(type)) {
         return BYTEA;
       }
+      if (Map.class.isAssignableFrom(type)) {
+        return HSTORE;
+      }
       dataType = DataType.UNKNOWN;
     }
     return dataType;
@@ -186,7 +201,9 @@ public enum DataType {
 
   static {
     for (DataType dataType : values()) {
-      oidToDataType.put(dataType.id, dataType);
+      if (dataType.extension == null) {
+        oidToDataType.put(dataType.id, dataType);
+      }
     }
     encodingTypeToDataType.put(String.class, VARCHAR);
     encodingTypeToDataType.put(String[].class, VARCHAR_ARRAY);

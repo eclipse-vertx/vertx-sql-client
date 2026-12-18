@@ -2,6 +2,8 @@ DROP TYPE IF EXISTS weather CASCADE;
 DROP TYPE IF EXISTS mood CASCADE;
 DROP TYPE IF EXISTS full_address CASCADE;
 
+CREATE EXTENSION IF NOT EXISTS hstore;
+
 CREATE TYPE weather AS ENUM ('sunny', 'cloudy', 'rainy');
 CREATE TYPE mood AS ENUM ('unhappy', 'ok', 'happy');
 
