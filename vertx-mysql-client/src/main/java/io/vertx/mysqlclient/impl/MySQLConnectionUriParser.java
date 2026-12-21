@@ -180,6 +180,9 @@ public class MySQLConnectionUriParser {
           case "localinfiledirectory":
             configuration.put("localInfileDirectory", value);
             break;
+          case "allowcleartextpassword":
+            configuration.put("allowCleartextPassword", Boolean.parseBoolean(value));
+            break;
           default:
             properties.put(key, value);
             break;

@@ -47,6 +47,11 @@ public class MySQLConnectOptionsConverter {
             obj.setAuthenticationPlugin(io.vertx.mysqlclient.MySQLAuthenticationPlugin.valueOf((String)member.getValue()));
           }
           break;
+        case "allowCleartextPassword":
+          if (member.getValue() instanceof Boolean) {
+            obj.setAllowCleartextPassword((Boolean)member.getValue());
+          }
+          break;
         case "serverRsaPublicKeyPath":
           if (member.getValue() instanceof String) {
             obj.setServerRsaPublicKeyPath((String)member.getValue());
@@ -95,6 +100,7 @@ public class MySQLConnectOptionsConverter {
     if (obj.getAuthenticationPlugin() != null) {
       json.put("authenticationPlugin", obj.getAuthenticationPlugin().name());
     }
+    json.put("allowCleartextPassword", obj.isAllowCleartextPassword());
     if (obj.getServerRsaPublicKeyPath() != null) {
       json.put("serverRsaPublicKeyPath", obj.getServerRsaPublicKeyPath());
     }

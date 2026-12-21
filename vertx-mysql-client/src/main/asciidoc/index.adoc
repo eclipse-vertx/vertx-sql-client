@@ -221,6 +221,7 @@ Currently, the client supports the following parameter keys (case-insensitive):
 * `password`
 * `schema` (database)
 * `useaffectedrows`
+* `allowcleartextpassword`
 
 Additional parameters will be added to the {@link io.vertx.sqlclient.SqlConnectOptions#getProperties properties}.
 
@@ -669,7 +670,23 @@ The server then requests the `mysql_clear_password` plugin.
 When the server requests it, the client sends the password in clear text only over a secure connection, that is, a connection using TLS or a Unix domain socket.
 Otherwise, authentication fails and the connection is closed.
 
-To send the password in clear text over an insecure connection, you must select the `mysql_clear_password` plugin explicitly, as shown above.
+To send the password in clear text over an insecure connection, set the `allowCleartextPassword` option:
+
+[source,$lang]
+----
+{@link examples.MySQLClientExamples#allowCleartextPasswordExample}
+----
+
+WARNING: With this option, anyone observing the network can read the password.
+
+The option applies for the lifetime of the connection, including when changing the user.
+It has no effect over a secure connection.
+
+Setting `mysql_clear_password` as the default authentication plugin (see the previous section) also sends the password in clear text over an insecure connection, even without the `allowCleartextPassword` option.
+In this case the client logs a warning, and a future major version will require the option.
+
+IMPORTANT: In the default `PREFERRED` SSL mode, the connection is not guaranteed to use TLS: the client continues without TLS when the server does not support it, and retries without TLS when the first connection attempt fails for any reason, including a TLS handshake or an authentication failure.
+If you allow the password to be sent in clear text but expect the connection to use TLS, set the SSL mode to `REQUIRED` or a stricter one, so that the client never falls back to an insecure connection.
 
 === New authentication method introduced in MySQL 8
 

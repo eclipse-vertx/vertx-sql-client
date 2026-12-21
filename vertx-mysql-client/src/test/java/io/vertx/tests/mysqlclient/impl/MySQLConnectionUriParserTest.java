@@ -191,6 +191,18 @@ public class MySQLConnectionUriParserTest {
   }
 
   @Test
+  public void testParsingAllowCleartextPassword() {
+    uri = "mysql://localhost?allowCleartextPassword=true";
+    actualParsedResult = parse(uri);
+
+    expectedParsedResult = new JsonObject()
+      .put("host", "localhost")
+      .put("allowCleartextPassword", true);
+
+    assertEquals(expectedParsedResult, actualParsedResult);
+  }
+
+  @Test
   public void testParsingParameters() {
     uri = "mysql://localhost?user=other&password=secret&port=1234";
     actualParsedResult = parse(uri);

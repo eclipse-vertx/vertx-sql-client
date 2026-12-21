@@ -21,11 +21,7 @@ import io.vertx.core.net.SocketAddress;
 import io.vertx.ext.unit.Async;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
-import io.vertx.mysqlclient.MySQLAuthOptions;
-import io.vertx.mysqlclient.MySQLAuthenticationPlugin;
-import io.vertx.mysqlclient.MySQLConnectOptions;
-import io.vertx.mysqlclient.MySQLConnection;
-import io.vertx.mysqlclient.SslMode;
+import io.vertx.mysqlclient.*;
 import io.vertx.mysqlclient.impl.util.CachingSha2Authenticator;
 import io.vertx.mysqlclient.impl.util.Native41Authenticator;
 import org.junit.After;
@@ -54,7 +50,8 @@ import static org.junit.Assume.assumeTrue;
  * plugin, hence the fake server.
  * <p>
  * The client sends the password in clear text only over a secure connection, for which the tests use a Unix domain
- * socket, or when {@code mysql_clear_password} has been selected in the connect options.
+ * socket, or when {@code allowCleartextPassword} is set or {@code mysql_clear_password} has been selected in the
+ * connect options.
  * <p>
  * The server can also request the {@code caching_sha2_password} full authentication, in which the client encrypts the
  * password scrambled with the nonce of the AuthSwitchRequest using the RSA public key of the server.
@@ -193,6 +190,50 @@ public class MySQLAuthSwitchTest {
   }
 
   @Test
+  public void testConnectWithEmptyPasswordOverInsecureConnection(TestContext ctx) {
+    connect(options().setPassword("")).onComplete(ctx.asyncAssertSuccess(conn -> {
+      ctx.assertEquals(1, authSwitchResponses.size());
+      assertClearPassword(ctx, authSwitchResponses.get(0), "");
+      conn.close().onComplete(ctx.asyncAssertSuccess());
+    }));
+  }
+
+  @Test
+  public void testConnectWithCleartextPasswordAllowed(TestContext ctx) {
+    connect(cleartextPasswordAllowed()).onComplete(ctx.asyncAssertSuccess(conn -> {
+      ctx.assertEquals(1, authSwitchResponses.size());
+      assertClearPassword(ctx, authSwitchResponses.get(0), "secret");
+      conn.close().onComplete(ctx.asyncAssertSuccess());
+    }));
+  }
+
+  @Test
+  public void testChangeUserWithCleartextPasswordAllowed(TestContext ctx) {
+    switchPlugin = "mysql_native_password";
+    switchPluginData = nonceData();
+    connect(cleartextPasswordAllowed()).onComplete(ctx.asyncAssertSuccess(conn -> {
+      switchPlugin = "mysql_clear_password";
+      switchPluginData = new byte[0];
+      conn.changeUser(otherUser()).onComplete(ctx.asyncAssertSuccess(v -> {
+        ctx.assertEquals(2, authSwitchResponses.size());
+        assertClearPassword(ctx, authSwitchResponses.get(1), "other-secret");
+        conn.close().onComplete(ctx.asyncAssertSuccess());
+      }));
+    }));
+  }
+
+  @Test
+  public void testServerDefaultPluginWithCleartextPasswordAllowed(TestContext ctx) {
+    handshakePlugin = "mysql_clear_password";
+    connect(cleartextPasswordAllowed()).onComplete(ctx.asyncAssertSuccess(conn -> {
+      ctx.assertEquals(1, requests.size());
+      ctx.assertEquals(1, authSwitchResponses.size());
+      assertClearPassword(ctx, authSwitchResponses.get(0), "secret");
+      conn.close().onComplete(ctx.asyncAssertSuccess());
+    }));
+  }
+
+  @Test
   public void testConnectWithShortNonce(TestContext ctx) {
     switchPlugin = "mysql_native_password";
     switchPluginData = new byte[5];
@@ -280,6 +321,10 @@ public class MySQLAuthSwitchTest {
 
   private MySQLConnectOptions clearPasswordSelected() {
     return options().setAuthenticationPlugin(MySQLAuthenticationPlugin.MYSQL_CLEAR_PASSWORD);
+  }
+
+  private MySQLConnectOptions cleartextPasswordAllowed() {
+    return options().setAllowCleartextPassword(true);
   }
 
   private Future<MySQLConnection> connect() {

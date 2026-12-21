@@ -13,6 +13,8 @@ package io.vertx.mysqlclient.impl.codec;
 
 import io.netty.buffer.ByteBuf;
 import io.vertx.core.buffer.Buffer;
+import io.vertx.core.internal.logging.Logger;
+import io.vertx.core.internal.logging.LoggerFactory;
 import io.vertx.mysqlclient.impl.command.AuthenticationCommandBase;
 import io.vertx.mysqlclient.impl.util.BufferUtils;
 import io.vertx.mysqlclient.impl.util.CachingSha2Authenticator;
@@ -25,6 +27,11 @@ import java.util.Arrays;
 import java.util.Map;
 
 abstract class AuthenticationMySQLCommandBase<R, C extends AuthenticationCommandBase<R>> extends MySQLCommand<R, C> {
+
+  private static final Logger LOGGER = LoggerFactory.getLogger(AuthenticationMySQLCommandBase.class);
+  private static final String CLEAR_PASSWORD_WARNING = "The password is sent in clear text over a connection that is not secure because the MYSQL_CLEAR_PASSWORD authentication plugin is set in the connect options. "
+    + "Set MySQLConnectOptions#setAllowCleartextPassword to true to confirm this is intended, it will be required in a future version.";
+
   protected static final int NONCE_LENGTH = 20;
   protected static final int AUTH_SWITCH_REQUEST_STATUS_FLAG = 0xFE;
 
@@ -54,7 +61,6 @@ abstract class AuthenticationMySQLCommandBase<R, C extends AuthenticationCommand
       case "caching_sha2_password":
         return CachingSha2Authenticator.encode(passwordBytes, nonce);
       case "mysql_clear_password":
-        // the password is sent as a null terminated string, the connection is expected to be secure
         return Arrays.copyOf(passwordBytes, passwordBytes.length + 1);
       default:
         return null;
@@ -62,20 +68,32 @@ abstract class AuthenticationMySQLCommandBase<R, C extends AuthenticationCommand
   }
 
   /**
-   * Checks that the password can be sent in clear text when the server requests the {@code mysql_clear_password}
-   * plugin: the connection must use TLS or a Unix domain socket, unless the plugin has been selected in the connect
-   * options.
+   * Checks that the password can be sent in clear text with the {@code mysql_clear_password} plugin: the connection
+   * must use TLS or a Unix domain socket, unless {@code allowCleartextPassword} is set in the connect options.
+   * <p>
+   * Selecting the plugin in the connect options allows it as well, with a warning the first time for a connection
+   * factory and a debug message afterward.
    * <p>
    * Otherwise, the command is failed and the connection is closed.
+   * <p>
+   * An empty {@code password} is always allowed, since nothing is disclosed.
    *
    * @return {@code false} if the command has been failed
    */
-  protected final boolean checkClearPasswordAllowed() {
-    if (encoder.clearPasswordPluginSelected || encoder.socketConnection.isSsl() || encoder.socketConnection.isUsingDomainSocket()) {
+  protected final boolean checkClearPasswordAllowed(String password) {
+    if (password.isEmpty() || encoder.socketConnection.isSsl() || encoder.socketConnection.isUsingDomainSocket() || encoder.socketConnection.allowCleartextPassword()) {
+      return true;
+    }
+    if (encoder.clearPasswordPluginSelected) {
+      if (encoder.socketConnection.clearPasswordWarned().compareAndSet(false, true)) {
+        LOGGER.warn(CLEAR_PASSWORD_WARNING);
+      } else if (LOGGER.isDebugEnabled()) {
+        LOGGER.debug(CLEAR_PASSWORD_WARNING);
+      }
       return true;
     }
     encoder.fireCommandResponse(CommandResponse.failure(new IllegalStateException("The server requested the mysql_clear_password authentication method but the connection is not secure. "
-      + "The password is sent in clear text only over TLS or a Unix domain socket, or when the MYSQL_CLEAR_PASSWORD authentication plugin is set in the connect options.")));
+      + "The password is sent in clear text only over TLS or a Unix domain socket, or when MySQLConnectOptions#setAllowCleartextPassword is set to true.")));
     encoder.chctx.close();
     return false;
   }
@@ -85,11 +103,11 @@ abstract class AuthenticationMySQLCommandBase<R, C extends AuthenticationCommand
    * scramble the password, nothing for the others.
    * <p>
    * When the server sent less plugin data than a nonce, or requests a clear text password that
-   * {@link #checkClearPasswordAllowed() cannot be sent}, the command is failed and the connection is closed.
+   * {@link #checkClearPasswordAllowed(String) cannot be sent}, the command is failed and the connection is closed.
    *
    * @return {@code false} if the command has been failed
    */
-  protected final boolean readAuthSwitchPluginData(String authPluginName, ByteBuf payload) {
+  protected final boolean readAuthSwitchPluginData(String authPluginName, String password, ByteBuf payload) {
     switch (authPluginName) {
       case "mysql_native_password":
       case "caching_sha2_password":
@@ -102,7 +120,7 @@ abstract class AuthenticationMySQLCommandBase<R, C extends AuthenticationCommand
         payload.readBytes(authPluginData);
         return true;
       case "mysql_clear_password":
-        return checkClearPasswordAllowed();
+        return checkClearPasswordAllowed(password);
       default:
         return true;
     }

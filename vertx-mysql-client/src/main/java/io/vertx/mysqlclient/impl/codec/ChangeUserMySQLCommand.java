@@ -66,7 +66,7 @@ class ChangeUserMySQLCommand extends AuthenticationMySQLCommandBase<Void, Change
     // Protocol::AuthSwitchRequest
     payload.skipBytes(1); // status flag, always 0xFE
     String pluginName = BufferUtils.readNullTerminatedString(payload, StandardCharsets.UTF_8);
-    if (!readAuthSwitchPluginData(pluginName, payload)) {
+    if (!readAuthSwitchPluginData(pluginName, password, payload)) {
       return;
     }
     byte[] authResponse = encodeAuthResponse(pluginName, password, authPluginData);
@@ -78,6 +78,11 @@ class ChangeUserMySQLCommand extends AuthenticationMySQLCommandBase<Void, Change
   }
 
   private void sendChangeUserCommand() {
+    String password = cmd.password();
+    String authPluginName = encoder.authPluginName != null ? encoder.authPluginName : "mysql_native_password";
+    if ("mysql_clear_password".equals(authPluginName) && !checkClearPasswordAllowed(password)) {
+      return;
+    }
     ByteBuf packet = allocateBuffer();
     // encode packet header
     int packetStartIdx = packet.writerIndex();
@@ -87,12 +92,9 @@ class ChangeUserMySQLCommand extends AuthenticationMySQLCommandBase<Void, Change
     // encode packet payload
     packet.writeByte(CommandType.COM_CHANGE_USER);
     BufferUtils.writeNullTerminatedString(packet, cmd.username(), StandardCharsets.UTF_8);
-    String password = cmd.password();
-    String authPluginName = encoder.authPluginName != null ? encoder.authPluginName : "mysql_native_password";
     if (password.isEmpty()) {
       packet.writeByte(0);
     } else {
-      // the password must never be sent in clear text, it is scrambled with the nonce of the initial handshake
       byte[] authResponse = encodeAuthResponse(authPluginName, password, authPluginData);
       if (authResponse == null) {
         LOGGER.warn("Unknown authentication method: " + authPluginName + ", the client will try to use mysql_native_password instead.");
