@@ -36,6 +36,7 @@ import io.vertx.sqlclient.spi.protocol.*;
 
 import java.nio.charset.Charset;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Predicate;
 
 /**
@@ -44,6 +45,7 @@ import java.util.function.Predicate;
 public class MySQLSocketConnection extends SocketConnectionBase {
 
   private final MySQLConnectOptions connectOptions;
+  private final AtomicBoolean clearPasswordWarned;
   public MySQLDatabaseMetadata metaData;
   private MySQLCodec codec;
 
@@ -54,9 +56,11 @@ public class MySQLSocketConnection extends SocketConnectionBase {
                                int preparedStatementCacheSize,
                                Predicate<String> preparedStatementCacheSqlFilter,
                                int pipeliningLimit,
-                               ContextInternal context) {
+                               ContextInternal context,
+                               AtomicBoolean clearPasswordWarned) {
     super(socket, clientMetrics, cachePreparedStatements, preparedStatementCacheSize, preparedStatementCacheSqlFilter, pipeliningLimit, context);
     this.connectOptions = connectOptions;
+    this.clearPasswordWarned = clearPasswordWarned;
   }
 
   void sendStartupMessage(String username,
@@ -86,6 +90,22 @@ public class MySQLSocketConnection extends SocketConnectionBase {
    */
   public String localInfileDirectory() {
     return connectOptions.getLocalInfileDirectory();
+  }
+
+  /**
+   * @return whether the password can be sent in clear text over a connection that uses neither TLS nor a Unix
+   * domain socket
+   */
+  public boolean allowCleartextPassword() {
+    return connectOptions.isAllowCleartextPassword();
+  }
+
+  /**
+   * @return a flag shared by the connections of a connection factory, set once the warning about the password sent
+   * in clear text over an insecure connection has been logged
+   */
+  public AtomicBoolean clearPasswordWarned() {
+    return clearPasswordWarned;
   }
 
   @Override

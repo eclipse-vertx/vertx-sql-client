@@ -72,6 +72,7 @@ public class MySQLConnectOptions extends SqlConnectOptions {
   public static final String DEFAULT_CHARACTER_ENCODING = "UTF-8";
   public static final int DEFAULT_PIPELINING_LIMIT = 1;
   public static final int DEFAULT_MAX_ALLOWED_PACKET = 32 * 1024 * 1024;
+  public static final boolean DEFAULT_ALLOW_CLEARTEXT_PASSWORD = false;
 
   static {
     Map<String, String> defaultAttributes = new HashMap<>();
@@ -90,6 +91,7 @@ public class MySQLConnectOptions extends SqlConnectOptions {
   private int maxAllowedPacket = DEFAULT_MAX_ALLOWED_PACKET;
   private MySQLAuthenticationPlugin authenticationPlugin = MySQLAuthenticationPlugin.DEFAULT;
   private String localInfileDirectory;
+  private boolean allowCleartextPassword = DEFAULT_ALLOW_CLEARTEXT_PASSWORD;
 
   public MySQLConnectOptions() {
     super();
@@ -115,6 +117,7 @@ public class MySQLConnectOptions extends SqlConnectOptions {
       this.maxAllowedPacket = opts.maxAllowedPacket;
       this.authenticationPlugin = opts.authenticationPlugin;
       this.localInfileDirectory = opts.localInfileDirectory;
+      this.allowCleartextPassword = opts.allowCleartextPassword;
     }
   }
 
@@ -131,6 +134,7 @@ public class MySQLConnectOptions extends SqlConnectOptions {
     this.maxAllowedPacket = other.maxAllowedPacket;
     this.authenticationPlugin = other.authenticationPlugin;
     this.localInfileDirectory = other.localInfileDirectory;
+    this.allowCleartextPassword = other.allowCleartextPassword;
   }
 
   /**
@@ -297,6 +301,47 @@ public class MySQLConnectOptions extends SqlConnectOptions {
   public MySQLConnectOptions setAuthenticationPlugin(MySQLAuthenticationPlugin authenticationPlugin) {
     Objects.requireNonNull(authenticationPlugin, "Authentication plugin can not be null");
     this.authenticationPlugin = authenticationPlugin;
+    return this;
+  }
+
+  /**
+   * Get whether the client sends the password in clear text over an insecure connection when the server requests it.
+   *
+   * @return {@code true} if the password can be sent in clear text over an insecure connection
+   */
+  public boolean isAllowCleartextPassword() {
+    return allowCleartextPassword;
+  }
+
+  /**
+   * Set whether the client sends the password in clear text over an insecure connection when the server requests
+   * the {@code mysql_clear_password} authentication plugin, as servers do for PAM or LDAP authentication.
+   *
+   * <p>This option is {@code false} by default: when the server requests the {@code mysql_clear_password} plugin,
+   * the password is sent only over a secure connection, that is, a connection using TLS or a Unix domain socket.
+   * Otherwise, authentication fails and the connection is closed.
+   *
+   * <p>As an exception, when {@link MySQLAuthenticationPlugin#MYSQL_CLEAR_PASSWORD} is
+   * {@link #setAuthenticationPlugin(MySQLAuthenticationPlugin) set as the authentication plugin}, the password is
+   * sent in clear text over an insecure connection even if this option is {@code false}, and a warning is logged.
+   * A future major version will require this option in that case too.
+   *
+   * <p>When set to {@code true}, the password is sent in clear text whatever the connection is, so that anyone
+   * observing the network can read it.
+   *
+   * <p>This option applies for the lifetime of the connection, including when
+   * {@link MySQLConnection#changeUser(MySQLAuthOptions) changing the user}.
+   * It has no effect over a secure connection.
+   *
+   * <p>With {@link SslMode#PREFERRED}, the default, the connection is not guaranteed to use TLS: the client
+   * continues without TLS when the server does not support it, and retries without TLS when the first connection
+   * attempt fails. Use {@link SslMode#REQUIRED} or a stricter mode if the connection is expected to use TLS.
+   *
+   * @param allowCleartextPassword whether the password can be sent in clear text over an insecure connection
+   * @return a reference to this, so the API can be used fluently
+   */
+  public MySQLConnectOptions setAllowCleartextPassword(boolean allowCleartextPassword) {
+    this.allowCleartextPassword = allowCleartextPassword;
     return this;
   }
 

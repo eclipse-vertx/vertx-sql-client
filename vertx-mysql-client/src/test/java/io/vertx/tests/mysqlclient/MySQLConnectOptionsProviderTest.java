@@ -12,6 +12,7 @@
 package io.vertx.tests.mysqlclient;
 
 import io.vertx.mysqlclient.MySQLConnectOptions;
+import io.vertx.sqlclient.SqlConnectOptions;
 import org.junit.Assert;
 import org.junit.Test;
 
@@ -142,6 +143,22 @@ public class MySQLConnectOptionsProviderTest {
       .setLocalInfileDirectory("/var/lib/import");
 
     assertEquals(expectedConfiguration, actualConfiguration);
+  }
+
+  @Test
+  public void testValidUriWithAllowCleartextPassword() {
+    connectionUri = "mysql://myhost?allowCleartextPassword=true";
+    actualConfiguration = MySQLConnectOptions.fromUri(connectionUri);
+
+    expectedConfiguration = new MySQLConnectOptions()
+            .setHost("myhost")
+            .setAllowCleartextPassword(true);
+
+    assertEquals(expectedConfiguration, actualConfiguration);
+    Assert.assertTrue(actualConfiguration.isAllowCleartextPassword());
+    Assert.assertTrue(new MySQLConnectOptions(actualConfiguration).isAllowCleartextPassword());
+    Assert.assertTrue(new MySQLConnectOptions((SqlConnectOptions) actualConfiguration).isAllowCleartextPassword());
+    Assert.assertFalse(new MySQLConnectOptions().isAllowCleartextPassword());
   }
 
   @Test

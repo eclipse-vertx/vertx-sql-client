@@ -604,6 +604,16 @@ public class MySQLClientExamples {
       .setAuthenticationPlugin(MySQLAuthenticationPlugin.MYSQL_NATIVE_PASSWORD); // set the default authentication plugin
   }
 
+  public void allowCleartextPasswordExample() {
+    MySQLConnectOptions options = new MySQLConnectOptions()
+      .setPort(3306)
+      .setHost("the-host")
+      .setDatabase("the-db")
+      .setUser("user")
+      .setPassword("secret")
+      .setAllowCleartextPassword(true);
+  }
+
   public void rsaPublicKeyExample() {
 
     MySQLConnectOptions options1 = new MySQLConnectOptions()

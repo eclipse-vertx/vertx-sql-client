@@ -161,7 +161,7 @@ class InitialHandshakeMySQLCommand extends AuthenticationMySQLCommandBase<Connec
     Map<String, String> clientConnectionAttributes = cmd.connectionAttributes();
     encoder.clientCapabilitiesFlag &= serverCapabilitiesFlags;
     String clientPluginName = authPlugin == MySQLAuthenticationPlugin.DEFAULT ? serverAuthPluginName : authPlugin.value;
-    if ("mysql_clear_password".equals(clientPluginName) && !checkClearPasswordAllowed()) {
+    if ("mysql_clear_password".equals(clientPluginName) && !checkClearPasswordAllowed(cmd.password())) {
       return;
     }
     sendHandshakeResponseMessage(cmd.username(), cmd.password(), cmd.database(), nonce, clientPluginName, clientConnectionAttributes);
@@ -192,7 +192,7 @@ class InitialHandshakeMySQLCommand extends AuthenticationMySQLCommandBase<Connec
     // Protocol::AuthSwitchRequest
     payload.skipBytes(1); // status flag, always 0xFE
     String pluginName = BufferUtils.readNullTerminatedString(payload, StandardCharsets.UTF_8);
-    if (!readAuthSwitchPluginData(pluginName, payload)) {
+    if (!readAuthSwitchPluginData(pluginName, password, payload)) {
       return;
     }
     byte[] authResponse = encodeAuthResponse(pluginName, password, authPluginData);
