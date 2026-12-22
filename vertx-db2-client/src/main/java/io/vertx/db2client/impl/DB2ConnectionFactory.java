@@ -20,7 +20,10 @@ import io.vertx.core.Future;
 import io.vertx.core.Promise;
 import io.vertx.core.internal.ContextInternal;
 import io.vertx.core.internal.VertxInternal;
+import io.vertx.core.net.ClientSSLOptions;
+import io.vertx.core.net.ConnectOptions;
 import io.vertx.core.net.NetClientOptions;
+import io.vertx.core.net.NetSocket;
 import io.vertx.core.net.SocketAddress;
 import io.vertx.core.internal.net.NetSocketInternal;
 import io.vertx.core.spi.metrics.ClientMetrics;
@@ -53,7 +56,21 @@ public class DB2ConnectionFactory extends ConnectionFactoryBase<DB2ConnectOption
     String database = options.getDatabase();
     Map<String, String> properties = options.getProperties();
     int pipeliningLimit = options.getPipeliningLimit();
-    return client.connect(server).flatMap(so -> {
+    Future<NetSocket> soFut;
+    if (options.isSsl()) {
+      ClientSSLOptions sslOptions = copyClientSSLOptions(options.getSslOptions());
+      if (sslOptions.getHostnameVerificationAlgorithm() == null) {
+        sslOptions.setHostnameVerificationAlgorithm("");
+      }
+      ConnectOptions connectOptions = new ConnectOptions()
+        .setRemoteAddress(server)
+        .setSsl(true)
+        .setSslOptions(sslOptions);
+      soFut = client.connect(connectOptions);
+    } else {
+      soFut = client.connect(server);
+    }
+    return soFut.flatMap(so -> {
       VertxMetrics vertxMetrics = vertx.metrics();
       ClientMetrics metrics = vertxMetrics != null ? vertxMetrics.createClientMetrics(options.getSocketAddress(), "sql", options.getMetricsName()) : null;
       DB2SocketConnection conn = new DB2SocketConnection((NetSocketInternal) so, metrics, options, cachePreparedStatements,
@@ -61,6 +78,10 @@ public class DB2ConnectionFactory extends ConnectionFactoryBase<DB2ConnectOption
       conn.init();
       return Future.future(p -> conn.sendStartupMessage(username, password, database, properties, p));
     });
+  }
+
+  private ClientSSLOptions copyClientSSLOptions(ClientSSLOptions sslOptions) {
+    return sslOptions == null ? new ClientSSLOptions() : sslOptions.copy();
   }
 
   @Override

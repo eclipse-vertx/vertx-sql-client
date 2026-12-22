@@ -11,6 +11,9 @@
 
 package io.vertx.tests.db2client;
 
+import io.vertx.core.net.ClientSSLOptions;
+import io.vertx.db2client.DB2ConnectOptions;
+import io.vertx.db2client.DB2Connection;
 import io.vertx.ext.unit.TestContext;
 import io.vertx.ext.unit.junit.VertxUnitRunner;
 import io.vertx.tests.db2client.junit.DB2Resource;
@@ -18,15 +21,16 @@ import io.vertx.tests.db2client.tck.ClientConfig;
 import io.vertx.tests.sqlclient.tck.SimpleQueryTestBase;
 import org.junit.Before;
 import org.junit.ClassRule;
-import org.junit.Ignore;
 import org.junit.Rule;
+import org.junit.Test;
 import org.junit.rules.TestName;
 import org.junit.runner.RunWith;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javax.net.ssl.SSLException;
+
 @RunWith(VertxUnitRunner.class)
-@Ignore
 public class DB2SecureTest extends SimpleQueryTestBase {
 
   private static final Logger logger = LoggerFactory.getLogger(DB2SecureTest.class);
@@ -46,6 +50,40 @@ public class DB2SecureTest extends SimpleQueryTestBase {
     protected void initConnector() {
         connector = ClientConfig.CONNECT.connect(vertx, rule.secureOptions());
     }
+
+  @Test
+  public void testConnectionIsEncrypted(TestContext ctx) {
+    connect(ctx.asyncAssertSuccess(conn -> {
+      ctx.assertTrue(conn.isSSL());
+      conn.close();
+    }));
+  }
+
+  @Test
+  public void testUntrustedServerCertificate(TestContext ctx) {
+    DB2ConnectOptions options = rule.secureOptions().setSslOptions(new ClientSSLOptions());
+    DB2Connection.connect(vertx, options).onComplete(ctx.asyncAssertFailure(err -> {
+      assertSslFailure(ctx, err);
+    }));
+  }
+
+  @Test
+  public void testSslOnPlainPort(TestContext ctx) {
+    ClientSSLOptions sslOptions = rule.secureOptions().getSslOptions().setSslHandshakeTimeout(1);
+    DB2ConnectOptions options = rule.options().setSsl(true).setSslOptions(sslOptions);
+    DB2Connection.connect(vertx, options).onComplete(ctx.asyncAssertFailure(err -> {
+      assertSslFailure(ctx, err);
+    }));
+  }
+
+  private static void assertSslFailure(TestContext ctx, Throwable err) {
+    for (Throwable t = err; t != null; t = t.getCause()) {
+      if (t instanceof SSLException) {
+        return;
+      }
+    }
+    ctx.fail(err);
+  }
 
     @Override
     protected void cleanTestTable(TestContext ctx) {

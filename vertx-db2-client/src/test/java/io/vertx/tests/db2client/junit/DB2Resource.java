@@ -32,10 +32,13 @@ public class DB2Resource extends ExternalResource {
 
   private static final boolean CUSTOM_DB2 = get("DB2_HOST") != null;
   private static final String CONTAINER_VERSION = get("db2-container.version", "12.1.4.0");
+  private static final String TLS_SETUP_BEGIN = "BEGIN SSL SETUP";
+  private static final String TLS_SETUP_FAILED = "VERTX SSL SETUP FAILED";
 
   public static final DB2Resource SHARED_INSTANCE = new DB2Resource();
 
   private boolean started = false;
+  private boolean tlsSetupFailed = false;
   private DB2ConnectOptions options;
   private final GenericContainer instance = new GenericContainer<>("icr.io/db2_community/db2:" + CONTAINER_VERSION)
     .withCreateContainerCmdModifier(cmd -> cmd
@@ -79,6 +82,14 @@ public class DB2Resource extends ExternalResource {
 
     if (!CUSTOM_DB2) {
       instance.start();
+      String logs = instance.getLogs();
+      int failure = logs.indexOf(TLS_SETUP_FAILED);
+      if (failure >= 0) {
+        tlsSetupFailed = true;
+        int begin = Math.max(0, logs.indexOf(TLS_SETUP_BEGIN));
+        int end = logs.indexOf('\n', failure);
+        logger.error("DB2 TLS setup failed, tests connecting with TLS will fail\n{}", logs.substring(begin, end < 0 ? logs.length() : end));
+      }
           options = new DB2ConnectOptions()
             .setHost(instance.getHost())
             .setPort(instance.getMappedPort(50000))
@@ -107,6 +118,9 @@ public class DB2Resource extends ExternalResource {
   }
 
   public DB2ConnectOptions secureOptions() {
+    if (tlsSetupFailed) {
+      throw new IllegalStateException("DB2 TLS setup failed, see the container logs printed when the container started");
+    }
     int securePort = CUSTOM_DB2 ? 50001 : instance.getMappedPort(50001);
       return new DB2ConnectOptions(options())
           .setPort(securePort)
