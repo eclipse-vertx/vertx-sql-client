@@ -340,13 +340,21 @@ create easily create a string directly from the row set:
 
 == Using SSL/TLS
 
-To configure the client to use SSL connection, you can configure the {@link io.vertx.db2client.DB2ConnectOptions}
-like a Vert.x `NetClient`.
+To enable encryption in client options, use the {@link io.vertx.db2client.DB2ConnectOptions#setSsl} method.
+By default, `ssl` is set to `false`.
+
+The client does not negotiate encryption with the server: when `ssl` is set to `true`, the TLS handshake starts as soon as the connection is established.
+Consequently, the client must connect to the port DB2 dedicates to SSL connections (`SSL_SVCENAME`), which is different from the plain TCP/IP port.
+
+Trust and other TLS settings are configured with {@link io.vertx.core.net.ClientSSLOptions}.
+For example, to trust the server certificate stored in a keystore:
 
 [source,$lang]
 ----
 {@link examples.DB2ClientExamples#connectSsl}
 ----
+
+Hostname verification is not performed unless a hostname verification algorithm is set in the {@link io.vertx.core.net.ClientSSLOptions}.
 
 More information can be found in the http://vertx.io/docs/vertx-core/java/#ssl[Vert.x documentation].
 

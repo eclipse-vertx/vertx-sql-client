@@ -11,7 +11,7 @@
 # SPDX-License-Identifier: EPL-2.0 OR Apache-2.0
 #
 
-echo "BEGIN SSH SETUP"
+echo "BEGIN SSL SETUP"
 
 su - ${DB2INSTANCE} -c "db2 update dbm cfg using DIAGLEVEL 2"
 su - ${DB2INSTANCE} -c "db2 update dbm cfg using SSL_SVR_KEYDB /certs/server.kdb"
@@ -22,4 +22,10 @@ su - ${DB2INSTANCE} -c "db2set -i vertx DB2COMM=SSL,TCPIP"
 su - ${DB2INSTANCE} -c "db2stop"
 su - ${DB2INSTANCE} -c "db2start"
 
-echo "VERTX SSH SETUP DONE"
+if ! (exec 3<>/dev/tcp/127.0.0.1/50001) 2>/dev/null; then
+  su - ${DB2INSTANCE} -c "db2diag -readfile -H 1m -level Error"
+  echo "VERTX SSL SETUP FAILED: DB2 is not listening for SSL connections on port 50001, see the db2start and db2diag output above"
+  exit 1
+fi
+
+echo "VERTX SSL SETUP DONE"
