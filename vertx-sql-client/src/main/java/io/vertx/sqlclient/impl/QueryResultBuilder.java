@@ -93,6 +93,10 @@ public class QueryResultBuilder<T, R extends SqlResultBase<T>, L extends SqlResu
     }
   }
 
+  public Throwable failure() {
+    return failure;
+  }
+
   public boolean isSuspended() {
     return suspended;
   }

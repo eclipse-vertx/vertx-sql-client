@@ -29,7 +29,11 @@ import io.vertx.sqlclient.spi.protocol.SimpleQueryCommand;
 import io.vertx.sqlclient.spi.connection.ConnectionFactory;
 import io.vertx.sqlclient.spi.DatabaseMetadata;
 import io.vertx.sqlclient.spi.DriverBase;
+import io.vertx.ext.unit.TestContext;
+import io.vertx.ext.unit.junit.VertxUnitRunner;
+import org.junit.After;
 import org.junit.Test;
+import org.junit.runner.RunWith;
 
 import java.sql.JDBCType;
 import java.util.Collections;
@@ -40,12 +44,14 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.stream.Collector;
 
 import static java.util.concurrent.TimeUnit.MILLISECONDS;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.junit.Assert.*;
 
+@RunWith(VertxUnitRunner.class)
 public class DriverBaseTest {
 
   private static class VarcharColumnDescriptor implements ColumnDescriptor {
@@ -74,7 +80,22 @@ public class DriverBaseTest {
     }
   }
 
+  private interface QueryAction {
+    void execute(SimpleQueryCommand<?> cmd, Completable<Boolean> handler);
+  }
+
   private static Connection fakeConnection() {
+    return fakeConnection(context -> {}, () -> {}, null);
+  }
+
+  private static Connection fakeConnection(Consumer<ConnectionContext> init, Runnable close, QueryAction query) {
+    return fakeConnection(init, promise -> {
+      close.run();
+      promise.succeed();
+    }, query);
+  }
+
+  private static Connection fakeConnection(Consumer<ConnectionContext> init, Consumer<Completable<Void>> close, QueryAction query) {
     return new Connection() {
       @Override
       public TracingPolicy tracingPolicy() {
@@ -98,6 +119,7 @@ public class DriverBaseTest {
       }
       @Override
       public void init(ConnectionContext context) {
+        init.accept(context);
       }
       @Override
       public boolean isSsl() {
@@ -117,13 +139,17 @@ public class DriverBaseTest {
       }
       @Override
       public void close(ConnectionContext holder, Completable<Void> promise) {
-        promise.succeed();
+        close.accept(promise);
       }
       @Override
       public <R> void schedule(CommandBase<R> cmd, Completable<R> handler) {
         if (cmd instanceof SimpleQueryCommand) {
-          SimpleQueryCommand simpleQueryCmd = (SimpleQueryCommand) cmd;
-          scheduleQueryCommand(simpleQueryCmd, (Completable) handler);
+          SimpleQueryCommand<?> simpleQueryCmd = (SimpleQueryCommand<?>) cmd;
+          if (query != null) {
+            query.execute(simpleQueryCmd, (Completable<Boolean>) handler);
+          } else {
+            scheduleQueryCommand(simpleQueryCmd, (Completable<Boolean>) handler);
+          }
         } else {
           handler.fail(new UnsupportedOperationException());
         }
@@ -250,6 +276,260 @@ public class DriverBaseTest {
     } finally {
       vertx.close().await();
     }
+  }
+
+  private Vertx testVertx;
+
+  @After
+  public void tearDown(TestContext ctx) {
+    if (testVertx != null) {
+      testVertx.close().onComplete(ctx.asyncAssertSuccess());
+    }
+  }
+
+  private Pool createSingleConnectionPool(DriverBase<SqlConnectOptions> driver) {
+    testVertx = Vertx.vertx();
+    return driver.createPool(testVertx, () -> Future.succeededFuture(new SqlConnectOptions()),
+      new PoolOptions().setMaxSize(1), new NetClientOptions(), null);
+  }
+
+  private enum RecycleFailure {
+    FAILED_FUTURE, THROW, CLOSED
+  }
+
+  @Test
+  public void testBeforeRecycleFailure(TestContext ctx) {
+    checkRecycleFailure(ctx, RecycleFailure.FAILED_FUTURE);
+  }
+
+  @Test
+  public void testBeforeRecycleThrows(TestContext ctx) {
+    checkRecycleFailure(ctx, RecycleFailure.THROW);
+  }
+
+  @Test
+  public void testClosedDuringRecycle(TestContext ctx) {
+    checkRecycleFailure(ctx, RecycleFailure.CLOSED);
+  }
+
+  @Test
+  public void testPoolCloseDuringFailedRecycle(TestContext ctx) {
+    checkPoolCloseDuringRecycle(ctx, false);
+  }
+
+  @Test
+  public void testFailedRecycleWaitsForPhysicalClose(TestContext ctx) {
+    checkPoolCloseDuringRecycle(ctx, true);
+  }
+
+  private void checkPoolCloseDuringRecycle(TestContext ctx, boolean pendingClose) {
+    Promise<Void> started = Promise.promise();
+    Promise<Void> recycle = Promise.promise();
+    RuntimeException failure = new RuntimeException("beforeRecycle");
+    AtomicInteger closes = new AtomicInteger();
+    Promise<Void> closeStarted = Promise.promise();
+    Promise<Void> physicalClose = Promise.promise();
+    Connection physical = fakeConnection(context -> {}, promise -> {
+      closes.incrementAndGet();
+      physicalClose.future().onComplete(promise);
+      closeStarted.tryComplete();
+    }, null);
+    DriverBase<SqlConnectOptions> driver = createDriver(
+      context -> Future.succeededFuture(physical),
+      conn -> Future.succeededFuture(),
+      conn -> {
+        started.complete();
+        return recycle.future();
+      });
+    Pool pool = createSingleConnectionPool(driver);
+    pool.getConnection().compose(conn -> {
+      Future<Void> closing = conn.close();
+      Future<Void> shutdown = started.future().compose(v -> pool.close());
+      return closeStarted.future().compose(v -> {
+        if (pendingClose) {
+          recycle.fail(failure);
+          ctx.assertFalse(closing.isComplete());
+          ctx.assertFalse(shutdown.isComplete());
+        }
+        physicalClose.complete();
+        return shutdown;
+      }).compose(v -> {
+        if (!pendingClose) {
+          recycle.fail(failure);
+        }
+        return closing;
+      });
+    }).onComplete(ctx.asyncAssertFailure(err -> {
+      ctx.assertEquals(failure, err);
+      ctx.assertEquals(1, closes.get());
+    }));
+  }
+
+  @Test
+  public void testDiscardKeepsSlotUntilPhysicalClose(TestContext ctx) {
+    RuntimeException failure = new RuntimeException("beforeRecycle");
+    Promise<Void> closeStarted = Promise.promise();
+    Promise<Void> physicalClose = Promise.promise();
+    AtomicInteger connections = new AtomicInteger();
+    Connection first = fakeConnection(context -> {}, promise -> {
+      physicalClose.future().onComplete(promise);
+      closeStarted.complete();
+    }, null);
+    DriverBase<SqlConnectOptions> driver = createDriver(
+      context -> Future.succeededFuture(connections.getAndIncrement() == 0 ? first : fakeConnection()),
+      conn -> Future.succeededFuture(),
+      conn -> conn == first ? Future.failedFuture(failure) : Future.succeededFuture());
+    Pool pool = createSingleConnectionPool(driver);
+    pool.query("first").execute().onComplete(ctx.asyncAssertFailure(err -> ctx.assertEquals(failure, err)));
+    closeStarted.future().compose(v -> {
+      ctx.assertEquals(1, pool.size());
+      Future<RowSet<Row>> next = pool.query("second").execute();
+      testVertx.runOnContext(ignored -> {
+        ctx.assertEquals(1, connections.get());
+        physicalClose.complete();
+      });
+      return next;
+    }).eventually(pool::close).onComplete(ctx.asyncAssertSuccess(rows -> {
+      ctx.assertEquals(2, connections.get());
+      ctx.assertEquals("Hello second", rows.iterator().next().getString(0));
+    }));
+  }
+
+  @Test
+  public void testPoolCloseAfterDiscard(TestContext ctx) {
+    Promise<Void> started = Promise.promise();
+    Promise<Void> physicalClose = Promise.promise();
+    RuntimeException cleanupFailure = new RuntimeException("beforeRecycle");
+    RuntimeException closeFailure = new RuntimeException("physical close");
+    Connection physical = fakeConnection(context -> {}, promise -> {
+      physicalClose.future().onComplete(promise);
+      started.complete();
+    }, null);
+    DriverBase<SqlConnectOptions> driver = createDriver(
+      context -> Future.succeededFuture(physical),
+      conn -> Future.succeededFuture(),
+      conn -> Future.failedFuture(cleanupFailure));
+    Pool pool = createSingleConnectionPool(driver);
+    pool.getConnection().compose(SqlConnection::close).onComplete(ctx.asyncAssertFailure(err -> {
+      ctx.assertEquals(cleanupFailure, err);
+      ctx.assertEquals(1, err.getSuppressed().length);
+      ctx.assertEquals(closeFailure, err.getSuppressed()[0]);
+    }));
+    started.future().compose(v -> {
+      Future<Void> shutdown = pool.close();
+      testVertx.runOnContext(ignored -> physicalClose.fail(closeFailure));
+      return shutdown;
+    }).onComplete(ctx.asyncAssertFailure(err -> ctx.assertEquals(closeFailure, err)));
+  }
+
+  @Test
+  public void testBeforeRecycleContextAfterForeignCompletion(TestContext ctx) {
+    AtomicReference<Context> acquired = new AtomicReference<>();
+    AtomicReference<Context> recycled = new AtomicReference<>();
+    Connection physical = fakeConnection(context -> {}, () -> {}, (cmd, handler) -> {
+      // The SPI allows the command to complete on a thread with no Vert.x context.
+      Vertx.currentContext().runOnContext(v -> new Thread(() -> handler.succeed(true)).start());
+    });
+    DriverBase<SqlConnectOptions> driver = createDriver(
+      context -> Future.succeededFuture(physical),
+      conn -> {
+        acquired.set(Vertx.currentContext());
+        return acquired.get().executeBlocking(() -> null);
+      },
+      conn -> {
+        recycled.set(Vertx.currentContext());
+        return Future.succeededFuture();
+      });
+    Pool pool = createSingleConnectionPool(driver);
+    pool.query("test").execute().eventually(pool::close).onComplete(ctx.asyncAssertSuccess(rows -> {
+      ctx.assertNotNull(acquired.get());
+      ctx.assertEquals(acquired.get(), recycled.get());
+    }));
+  }
+
+  @Test
+  public void testPoolQueryRecycleFailure(TestContext ctx) {
+    checkPoolQueryRecycleFailure(ctx, null, null);
+  }
+
+  @Test
+  public void testPoolQueryAndRecycleFailure(TestContext ctx) {
+    RuntimeException failure = new RuntimeException("query");
+    checkPoolQueryRecycleFailure(ctx, failure, (cmd, handler) -> handler.fail(failure));
+  }
+
+  @Test
+  public void testRowAndRecycleFailure(TestContext ctx) {
+    RuntimeException failure = new RuntimeException("row");
+    checkPoolQueryRecycleFailure(ctx, failure, (cmd, handler) -> {
+      cmd.resultHandler().handleResult(0, 0, null, null, failure);
+      handler.succeed(true);
+    });
+  }
+
+  private void checkPoolQueryRecycleFailure(TestContext ctx, Throwable queryFailure, QueryAction query) {
+    RuntimeException failure = new RuntimeException("beforeRecycle");
+    AtomicInteger connections = new AtomicInteger();
+    AtomicInteger closes = new AtomicInteger();
+    Connection first = fakeConnection(context -> {}, closes::incrementAndGet, query);
+    DriverBase<SqlConnectOptions> driver = createDriver(
+      context -> Future.succeededFuture(connections.getAndIncrement() == 0 ? first : fakeConnection()),
+      conn -> Future.succeededFuture(),
+      conn -> conn == first ? Future.failedFuture(failure) : Future.succeededFuture());
+    Pool pool = createSingleConnectionPool(driver);
+    pool.query("first").execute().transform(result -> {
+      if (queryFailure == null) {
+        ctx.assertEquals(failure, result.cause());
+      } else {
+        ctx.assertEquals(queryFailure, result.cause());
+        ctx.assertEquals(1, queryFailure.getSuppressed().length);
+        ctx.assertEquals(failure, queryFailure.getSuppressed()[0]);
+      }
+      ctx.assertEquals(1, closes.get());
+      return pool.query("second").execute();
+    }).map(rows -> {
+      ctx.assertEquals(2, connections.get());
+      return rows;
+    }).eventually(pool::close).onComplete(ctx.asyncAssertSuccess());
+  }
+
+  private void checkRecycleFailure(TestContext ctx, RecycleFailure mode) {
+    RuntimeException failure = new RuntimeException("beforeRecycle");
+    AtomicInteger connections = new AtomicInteger();
+    AtomicInteger closes = new AtomicInteger();
+    AtomicReference<ConnectionContext> firstContext = new AtomicReference<>();
+    Connection first = fakeConnection(firstContext::set, closes::incrementAndGet, null);
+    DriverBase<SqlConnectOptions> driver = createDriver(
+      context -> Future.succeededFuture(connections.getAndIncrement() == 0 ? first : fakeConnection()),
+      conn -> Future.succeededFuture(),
+      conn -> {
+        if (conn != first) {
+          return Future.succeededFuture();
+        }
+        if (mode == RecycleFailure.THROW) {
+          throw failure;
+        }
+        if (mode == RecycleFailure.CLOSED) {
+          firstContext.get().handleClosed();
+        }
+        return Future.failedFuture(failure);
+      });
+    Pool pool = createSingleConnectionPool(driver);
+    pool.getConnection().compose(conn -> conn.close().transform(result -> {
+      ctx.assertEquals(failure, result.cause());
+      ctx.assertEquals(mode == RecycleFailure.CLOSED ? 0 : 1, closes.get());
+      return pool.getConnection();
+    })).compose(next -> {
+      ctx.assertEquals(2, connections.get());
+      if (mode != RecycleFailure.CLOSED) {
+        firstContext.get().handleClosed();
+      }
+      return next.query("test").execute().compose(rows -> next.close());
+    }).compose(v -> pool.getConnection()).compose(reused -> {
+      ctx.assertEquals(2, connections.get());
+      ctx.assertEquals(mode == RecycleFailure.CLOSED ? 0 : 1, closes.get());
+      return reused.close();
+    }).eventually(pool::close).onComplete(ctx.asyncAssertSuccess());
   }
 
   @Test

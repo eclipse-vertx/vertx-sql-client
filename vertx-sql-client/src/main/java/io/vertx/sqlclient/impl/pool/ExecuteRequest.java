@@ -16,8 +16,8 @@ import io.vertx.core.Future;
 import io.vertx.core.internal.ContextInternal;
 import io.vertx.core.internal.PromiseInternal;
 import io.vertx.core.internal.pool.Lease;
+import io.vertx.sqlclient.impl.QueryResultBuilder;
 import io.vertx.sqlclient.impl.pool.SqlConnectionPool.PooledConnection;
-import io.vertx.sqlclient.spi.connection.Connection;
 import io.vertx.sqlclient.spi.protocol.CommandBase;
 
 /**
@@ -46,24 +46,42 @@ class ExecuteRequest<R> extends PoolRequest {
 
   private void processSuccess(Lease<PooledConnection> lease) {
     PooledConnection pooled = lease.get();
-    pooled.timerMetric = pool.beginMetric();
+    Object metric = pool.beginMetric();
     Future<R> future;
     if (pool.afterAcquire != null) {
-      Connection conn = pooled.conn;
-      future = pool.afterAcquire.apply(conn)
-        .compose(v -> Future.<R>future(d -> pooled.schedule(cmd, d)))
-        .eventually(() -> pool.beforeRecycle.apply(conn));
+      try {
+        future = pool.afterAcquire.apply(pooled.conn)
+          .compose(v -> Future.<R>future(d -> pooled.schedule(cmd, d)));
+      } catch (Throwable t) {
+        future = context.failedFuture(t);
+      }
     } else {
       PromiseInternal<R> pp = context.promise();
       pooled.schedule(cmd, pp);
       future = pp;
     }
-    future.onComplete((res, err) -> {
-      pool.endMetric(pooled.timerMetric);
-      pooled.refresh();
-      lease.recycle();
-      handler.complete(res, err);
-    });
+    future.onComplete((res, err) -> pooled.cleanup(lease, metric, (v, failure) -> {
+      if (failure == null) {
+        handler.complete(res, err);
+      } else {
+        failAfterRecycle(err, failure);
+      }
+    }));
+  }
+
+  private void failAfterRecycle(Throwable queryFailure, Throwable cleanupFailure) {
+    // A successful command can still have reported a row decoding failure.
+    if (queryFailure == null && handler instanceof QueryResultBuilder<?, ?, ?>) {
+      queryFailure = ((QueryResultBuilder<?, ?, ?>) handler).failure();
+    }
+    if (queryFailure == null) {
+      handler.fail(cleanupFailure);
+    } else {
+      if (queryFailure != cleanupFailure) {
+        queryFailure.addSuppressed(cleanupFailure);
+      }
+      handler.fail(queryFailure);
+    }
   }
 
   @Override
