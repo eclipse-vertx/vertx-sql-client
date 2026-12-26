@@ -24,6 +24,8 @@ import static io.vertx.mysqlclient.impl.protocol.Packets.*;
 abstract class ExtendedQueryMySQLCommandBase<R, C extends ExtendedQueryCommand<R>> extends QueryMySQLCommandBase<R, C> {
 
   protected final MySQLPreparedStatement statement;
+  // version of the parameter types of the last execution sent
+  private long typesVersion;
 
   ExtendedQueryMySQLCommandBase(C cmd, MySQLPreparedStatement statement) {
     super(cmd, DataFormat.BINARY);
@@ -38,6 +40,7 @@ abstract class ExtendedQueryMySQLCommandBase<R, C extends ExtendedQueryCommand<R
     // may receive ERR_Packet, OK_Packet, Binary Protocol Resultset
     int firstByte = payload.getUnsignedByte(payload.readerIndex());
     if (firstByte == OK_PACKET_HEADER) {
+      handleExecuteAccepted();
       OkPacket okPacket = decodeOkPacketPayload(payload);
       handleSingleResultsetDecodingCompleted(okPacket.serverStatusFlags(), okPacket.affectedRows(), okPacket.lastInsertId());
     } else if (firstByte == ERROR_PACKET_HEADER) {
@@ -47,8 +50,16 @@ abstract class ExtendedQueryMySQLCommandBase<R, C extends ExtendedQueryCommand<R
       refuseLocalInfile(new UnsupportedOperationException("The server requested a local file but LOCAL INFILE is not supported for prepared statements"));
       closePreparedStatement();
     } else {
+      handleExecuteAccepted();
       handleResultsetColumnCountPacketBody(payload);
     }
+  }
+
+  /**
+   * The server accepted the execution, so it knows the parameter types.
+   */
+  protected void handleExecuteAccepted() {
+    statement.typesAccepted(typesVersion);
   }
 
   @Override
@@ -77,6 +88,8 @@ abstract class ExtendedQueryMySQLCommandBase<R, C extends ExtendedQueryCommand<R
   }
 
   protected final void sendStatementExecuteCommand(MySQLPreparedStatement statement, boolean sendTypesToServer, Tuple params, byte cursorType) {
+    typesVersion = statement.typesVersion();
+
     ByteBuf packet = allocateBuffer();
     // encode packet header
     int packetStartIdx = packet.writerIndex();
