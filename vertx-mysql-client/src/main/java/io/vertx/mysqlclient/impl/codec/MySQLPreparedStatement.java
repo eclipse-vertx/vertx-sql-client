@@ -36,8 +36,13 @@ public class MySQLPreparedStatement implements PreparedStatement {
   final MySQLParamDesc paramDesc;
   final boolean closeAfterUsage;
 
-  private boolean sendTypesToServer;
   private final DataType[] bindingTypes;
+
+  // The server may reject an execution before it reads the types it carries, so they can only be omitted
+  // once it accepted an execution sent with the current ones. They are versioned, since when pipelining,
+  // a response can be about previous ones.
+  private long typesVersion;
+  private long acceptedTypesVersion;
 
   boolean isCursorOpen;
   MySQLRowDescriptor cursorRowDescriptor;
@@ -75,15 +80,29 @@ public class MySQLPreparedStatement implements PreparedStatement {
   }
 
   boolean sendTypesToServer() {
-    return sendTypesToServer;
+    return acceptedTypesVersion != typesVersion;
   }
 
   DataType[] bindingTypes() {
     return bindingTypes;
   }
 
+  /**
+   * @return the version of the current types, incremented when they change or must be sent again
+   */
+  long typesVersion() {
+    return typesVersion;
+  }
+
+  /**
+   * The server accepted an execution sent with this version of the types: it knows them.
+   */
+  void typesAccepted(long version) {
+    acceptedTypesVersion = version;
+  }
+
   void cleanBindings() {
-    this.sendTypesToServer = true;
+    typesVersion++; // the types must be sent
     Arrays.fill(bindingTypes, DataType.UNBIND);
   }
 
@@ -105,7 +124,9 @@ public class MySQLPreparedStatement implements PreparedStatement {
         reboundParameters = true;
       }
     }
-    sendTypesToServer = reboundParameters; // parameter must be re-bound
+    if (reboundParameters) {
+      typesVersion++; // the types must be sent again
+    }
     return null;
   }
 }

@@ -85,7 +85,18 @@ public class ExtendedBatchQueryMySQLCommand<R> extends ExtendedQueryMySQLCommand
   }
 
   @Override
+  protected void handleExecuteAccepted() {
+    // When pipelining, this may be the response to an execution sent before the last one
+    if (!pipeliningEnabled) {
+      super.handleExecuteAccepted();
+    }
+  }
+
+  @Override
   protected void handleAllResultsetDecodingCompleted() {
+    if (failure == null) {
+      super.handleExecuteAccepted();
+    }
     encoder.socketConnection.resumePipeline();
     super.closePreparedStatement();
     super.handleAllResultsetDecodingCompleted();
