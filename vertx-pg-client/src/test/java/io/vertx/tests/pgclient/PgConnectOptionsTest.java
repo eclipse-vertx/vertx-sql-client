@@ -205,6 +205,15 @@ public class PgConnectOptionsTest {
   }
 
   @Test
+  public void testUseLayer7ProxyCopyAndJson() {
+    PgConnectOptions options = new PgConnectOptions().setUseLayer7Proxy(true);
+    assertTrue(new PgConnectOptions(options).getUseLayer7Proxy());
+    assertTrue(new PgConnectOptions((SqlConnectOptions) options).getUseLayer7Proxy());
+    assertTrue(new PgConnectOptions(options.toJson()).getUseLayer7Proxy());
+    assertFalse(new PgConnectOptions().getUseLayer7Proxy());
+  }
+
+  @Test
   public void testValidUri11() {
     connectionUri = "postgresql://user@myhost?application_name=myapp";
     actualConfiguration = PgConnectOptions.fromUri(connectionUri);

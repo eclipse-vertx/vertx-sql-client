@@ -154,6 +154,7 @@ public class PgConnectOptions extends SqlConnectOptions {
       sslMode = opts.sslMode;
       sslNegotiation = opts.sslNegotiation;
       channelBinding = opts.channelBinding;
+      useLayer7Proxy = opts.useLayer7Proxy;
       hstoreTypeEnabled = opts.hstoreTypeEnabled;
     }
   }
@@ -164,6 +165,7 @@ public class PgConnectOptions extends SqlConnectOptions {
     sslMode = other.sslMode;
     sslNegotiation = other.sslNegotiation;
     channelBinding = other.channelBinding;
+    useLayer7Proxy = other.useLayer7Proxy;
     hstoreTypeEnabled = other.hstoreTypeEnabled;
   }
 
