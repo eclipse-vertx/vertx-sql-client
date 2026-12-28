@@ -14,6 +14,6 @@ set -e
 
 echo "BEGIN DB2 DATABASE INITIALIZATION"
 
-su - ${DB2INSTANCE} -c "db2 force applications all; sleep 5; echo '--- Connecting ---'; db2 connect to ${DBNAME}; echo '--- Running SQL ---'; db2 -tvf /tmp/init.sql; echo '--- Finished SQL ---'"
+su - ${DB2INSTANCE} -c "echo '--- Activating ---'; db2 activate database ${DBNAME}; echo '--- Connecting ---'; db2 connect to ${DBNAME}; echo '--- Running SQL ---'; db2 -tvf /tmp/init.sql; echo '--- Finished SQL ---'"
 
 echo "DB2 DATABASE INITIALIZATION COMPLETE"
