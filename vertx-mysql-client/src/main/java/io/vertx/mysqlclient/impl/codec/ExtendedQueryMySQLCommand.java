@@ -90,6 +90,7 @@ public class ExtendedQueryMySQLCommand<R> extends ExtendedQueryMySQLCommandBase<
             if (first == ERROR_PACKET_HEADER) {
               handleErrorPacketPayload(payload);
             } else {
+              handleExecuteAccepted();
               handleResultsetColumnCountPacketBody(payload);
             }
             break;
