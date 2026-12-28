@@ -24,6 +24,7 @@ import org.testcontainers.containers.SelinuxContext;
 import org.testcontainers.containers.wait.strategy.LogMessageWaitStrategy;
 
 import java.time.Duration;
+import java.util.Map;
 import java.util.Objects;
 
 public class DB2Resource extends ExternalResource {
@@ -62,6 +63,7 @@ public class DB2Resource extends ExternalResource {
     .withEnv("AUTOCONFIG", "false")
     .withEnv("ARCHIVE_LOGS", "false")
     .withExposedPorts(50000, 50001)
+    .withTmpFs(Map.of("/database", "rw,exec,suid"))
     .withClasspathResourceMapping("tls/server/", "/certs/", BindMode.READ_ONLY, SelinuxContext.SHARED)
     .withClasspathResourceMapping("tls/01-db2_tls_setup.sh", "/var/custom/01-db2_tls_setup.sh", BindMode.READ_ONLY, SelinuxContext.SHARED)
     .withClasspathResourceMapping("init.sql", "/tmp/init.sql", BindMode.READ_ONLY, SelinuxContext.SHARED)
