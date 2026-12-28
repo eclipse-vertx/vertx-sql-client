@@ -13,14 +13,7 @@
 
 echo "BEGIN SSL SETUP"
 
-su - ${DB2INSTANCE} -c "db2 update dbm cfg using DIAGLEVEL 2"
-su - ${DB2INSTANCE} -c "db2 update dbm cfg using SSL_SVR_KEYDB /certs/server.kdb"
-su - ${DB2INSTANCE} -c "db2 update dbm cfg using SSL_SVR_STASH /certs/server.sth"
-su - ${DB2INSTANCE} -c "db2 update dbm cfg using SSL_SVR_LABEL mylabel"
-su - ${DB2INSTANCE} -c "db2 update dbm cfg using ssl_svcename 50001"
-su - ${DB2INSTANCE} -c "db2set -i vertx DB2COMM=SSL,TCPIP"
-su - ${DB2INSTANCE} -c "db2stop"
-su - ${DB2INSTANCE} -c "db2start"
+su - ${DB2INSTANCE} -c "db2 update dbm cfg using DIAGLEVEL 2 SSL_SVR_KEYDB /certs/server.kdb SSL_SVR_STASH /certs/server.sth SSL_SVR_LABEL mylabel SSL_SVCENAME 50001; db2set -i vertx DB2COMM=SSL,TCPIP; db2stop; db2start"
 
 if ! (exec 3<>/dev/tcp/127.0.0.1/50001) 2>/dev/null; then
   su - ${DB2INSTANCE} -c "db2diag -readfile -H 1m -level Error"
