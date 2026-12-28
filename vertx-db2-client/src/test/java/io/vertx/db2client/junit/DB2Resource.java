@@ -22,6 +22,7 @@ import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.LogMessageWaitStrategy;
 
 import java.time.Duration;
+import java.util.Collections;
 import java.util.Objects;
 
 public class DB2Resource extends ExternalResource {
@@ -56,6 +57,7 @@ public class DB2Resource extends ExternalResource {
     .withEnv("AUTOCONFIG", "false")
     .withEnv("ARCHIVE_LOGS", "false")
     .withExposedPorts(50000, 50001)
+    .withTmpFs(Collections.singletonMap("/database", "rw,exec,suid"))
     .withClasspathResourceMapping("tls/server/", "/certs/", BindMode.READ_ONLY)
     .withClasspathResourceMapping("tls/01-db2_tls_setup.sh", "/var/custom/01-db2_tls_setup.sh", BindMode.READ_ONLY)
     .withClasspathResourceMapping("init.sql", "/tmp/init.sql", BindMode.READ_ONLY)
